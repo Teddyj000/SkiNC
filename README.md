@@ -31,6 +31,7 @@ This is a **static site** with **Cloudflare Pages Functions**; there is **no fro
 | Endpoint | Provider | Cache | Meaning |
 | --- | --- | --- | --- |
 | `/api/forecast` | Open-Meteo Forecast API | 15 minutes shared | Forecast model, not observed snow |
+| `/api/snow-totals` | Open-Meteo historical and recent hourly models | 15 minutes shared | Past 24h/72h/168h and Oct–Apr season estimates; not measured snow, missing hours return null |
 | `/api/history?place=beech` | Open-Meteo Historical Weather API | 12 hours shared | Retrospective model/reanalysis, **not measurements** |
 | `/api/observations?station=beech` | NOAA NCEI GHCN-Daily (.dly) | 12 hours shared | Observations at the specific station, **not a ski resort** |
 | `/api/resorts` | NCSAA snow-reports page | 15 minutes shared | Freshness-checked operating status when parseable |

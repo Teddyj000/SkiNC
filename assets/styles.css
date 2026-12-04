@@ -5,3 +5,21 @@
 @media(max-width:720px){.container{width:min(100% - 30px,1240px)}.nav{min-height:65px}.brand-word{font-size:25px}.brand-mark{width:34px;height:34px}.desktop-nav,.nav-cta{display:none}.menu-button{display:block}.mobile-nav{display:none;padding:12px 0 19px;border-top:1px solid var(--border)}.mobile-nav.open{display:flex;flex-wrap:wrap;gap:18px}.mobile-nav a{color:#b9d0e1;font-size:13px;font-weight:700}.live-pill{padding:7px 9px;font-size:10px}.hero{min-height:auto}.hero-content{padding-block:60px 72px}.hero-title{font-size:clamp(43px,9.2vw,64px)}.hero-copy{font-size:14px}.hero-note{font-size:10px}.stat-row{margin-top:-28px;gap:9px}.stat-tile{min-height:92px;padding:15px}.stat-num{font-size:27px}.stat-foot{font-size:9px}.section{padding-block:34px}.section-tight{padding-block:25px}.section-top{margin-bottom:18px}.section-top h2{font-size:27px}.columns{grid-template-columns:1fr}.location-grid{grid-template-columns:1fr}.location-card{min-height:155px;padding:19px}.location-name{font-size:21px}.location-values{margin-top:13px}.snow-number{font-size:30px}.map-panel{height:385px}.panel-pad,.forecast-chart,.storm-panel{padding:18px}.page-head{padding:39px 0 18px}.page-head h1{font-size:42px}.resort-hero{padding:39px 0 24px}.resort-hero h1{font-size:43px}.resort-stat-row{grid-template-columns:repeat(2,1fr)}.resort-stat{padding:13px}.resort-stat b{font-size:24px}.comparison-grid{grid-template-columns:1fr}.trail-map{height:450px}.footer-inner{display:block}.footer-links{margin-top:18px}.history-row{grid-template-columns:49px 1fr 55px;gap:7px}.forecast-chart{overflow:hidden}.chart-bars{gap:4px}.forecast-date{display:none}}
 @media(max-width:390px){.container{width:calc(100% - 24px)}.brand-word{font-size:23px}.nav-right{gap:8px}.live-pill{font-size:9px}.stat-label{font-size:10px}.stat-num{font-size:24px}.hero-title{font-size:42px}.btn{padding:11px 12px}.period-control button{padding:8px 9px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation:none!important;transition:none!important}.flake{display:none}}
+
+/* Past snowfall comparison, responsive on phones. */
+.past-row{display:grid;grid-template-columns:minmax(130px,1.1fr) minmax(0,4fr);align-items:center;gap:16px;padding:13px 0;border-bottom:1px solid rgba(170,205,230,.15)}
+.past-row:first-child{padding-top:0}.past-row:last-child{border-bottom:0;padding-bottom:0}
+.past-name{font-weight:750;line-height:1.35}
+.past-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.past-metrics.with-forecast{grid-template-columns:repeat(5,minmax(0,1fr))}
+.past-metric{min-width:0;padding:9px 4px;border-radius:9px;background:rgba(148,189,222,.075);text-align:center}
+.past-metric span{display:block;font-size:11px;color:#b1c7d9;line-height:1.2}
+.past-metric b{display:block;font-size:clamp(15px,2vw,23px);line-height:1.3;letter-spacing:-.035em;color:#eaf5ff;font-variant-numeric:tabular-nums;margin-top:4px}
+.past-metric.future-metric{background:rgba(87,178,232,.13);border:1px solid rgba(123,206,255,.25)}
+.past-metric.future-metric b{color:#bcecff}
+.past-source{margin:14px 0 0;line-height:1.55}
+.past-card{border-top:1px solid rgba(170,205,230,.15);margin-top:14px;padding-top:12px}
+.past-kicker{font-size:11px;font-weight:700;color:#b1c7d9;margin-bottom:8px}
+.past-card .past-metric{padding:6px 2px}.past-card .past-metric span{font-size:10px}.past-card .past-metric b{font-size:16px}
+.past-note{font-size:10px;color:#a7bdcf;margin-top:8px;line-height:1.4}
+@media(max-width:680px){.past-row{grid-template-columns:1fr;gap:8px}.past-metrics.with-forecast{grid-template-columns:repeat(4,minmax(0,1fr))}.past-metrics.with-forecast .future-metric{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:7px 12px}.past-metrics.with-forecast .future-metric b{margin:0}.past-metric span{font-size:10px}.past-metric b{font-size:19px}.past-card .past-metric b{font-size:16px}}
