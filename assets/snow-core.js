@@ -1,4 +1,6 @@
-export function localDate(t){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t*1000));}
+const dateFormatter=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+const dateMemo=new Map();
+export function localDate(t){const k=Math.floor(t/3600);if(dateMemo.has(k))return dateMemo.get(k);const p=Object.fromEntries(dateFormatter.formatToParts(new Date(t*1000)).map(x=>[x.type,x.value]));const date=p.year+'-'+p.month+'-'+p.day;if(dateMemo.size>=2048)dateMemo.clear();dateMemo.set(k,date);return date;}
 
 export function strictSum(values){return values.length&&values.every(v=>Number.isFinite(v)&&v>=0)?values.reduce((a,b)=>a+b,0):null;}
 

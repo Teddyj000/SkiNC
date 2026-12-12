@@ -16,7 +16,7 @@ export async function onRequestGet(context){
   const days=all.filter(d=>d.date.startsWith(String(year)));return {kind,station,source:'NOAA GHCN-Daily station snowfall',first:all[0].date,last:all.at(-1).date,days,months:summarizeDays(days,'month'),years:summarizeDays(all,'year')};
  });
  const point={latitude:String(place.lat),longitude:String(place.lon),elevation:String(place.elevation)};
- if(kind==='season')return cached(context,'season-v3-'+place.id+'-'+now,900,async()=>{const d=await loadSnowTotalsData([place]);return {kind,source:d.source,asOf:d.asOf,seasonLabel:d.seasonLabel,inches:d.items[0].season,partial:!!d.errors.length||d.items[0].season===null}});
+ if(kind==='season')return cached(context,'season-v3-'+place.id+'-'+now,900,async()=>{const d=await loadSnowTotalsData([place]);return {kind,source:d.source,asOf:d.seasonThrough,seasonLabel:d.seasonLabel,inches:d.items[0].season,partial:!!d.errors.length||d.items[0].season===null}});
  if(year<1940)return json({error:'ERA5 begins in 1940'},400);
  if(kind==='hourly'){
   const date=params.get('date')||'';if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<'1940-01-01'||date>today)return json({error:'Invalid date'},400);
@@ -31,7 +31,7 @@ export async function onRequestGet(context){
  }
  const start=kind==='annual'?'1940-01-01':year+'-01-01',end=kind==='annual'||year===Number(cutoff.slice(0,4))?cutoff:Math.min(year,Number(cutoff.slice(0,4)))===year?year+'-12-31':cutoff;
  if(end<start)return json({error:'ERA5 has not published this period yet. Use recent history on the dashboard.'},400);
- return cached(context,'era5-v3-'+place.id+'-'+kind+'-'+(kind==='annual'?'all':year),43200,async()=>{
+ return cached(context,'era5-v3-'+place.id+'-'+kind+'-'+(kind==='annual'?'all':year)+'-'+end,43200,async()=>{
   const d=await upstream(archiveURL,{...point,start_date:start,end_date:end,models:'era5',daily:'snowfall_sum',timezone:'America/New_York'});
   const times=d.daily?.time,values=d.daily?.snowfall_sum,unit=d.daily_units?.snowfall_sum;
   if(!Array.isArray(times)||!Array.isArray(values)||!['cm','inch','in'].includes(unit))throw Error('Invalid archive');

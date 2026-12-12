@@ -10,8 +10,8 @@ export const SNOW_PLACES=[...LOCATIONS.map(p=>({...p,type:['boone','asheville'].
  city('charlotte','Charlotte',35.227,-80.843,229,'Piedmont','charlotte-airport'),
  city('winston-salem','Winston-Salem',36.099,-80.244,293,'Piedmont'),
  city('greensboro','Greensboro',36.073,-79.792,272,'Piedmont','greensboro-airport'),
- city('durham','Durham',35.994,-78.899,123,'Piedmont'),
- city('raleigh','Raleigh',35.780,-78.639,96,'Piedmont'),
+ city('durham','Durham',35.994,-78.899,123,'Piedmont','rdu-airport'),
+ city('raleigh','Raleigh',35.780,-78.639,96,'Piedmont','rdu-airport'),
  city('fayetteville','Fayetteville',35.053,-78.878,32,'Coastal Plain'),
  city('rocky-mount','Rocky Mount',35.938,-77.790,30,'Coastal Plain'),
  city('greenville','Greenville',35.612,-77.366,17,'Coastal Plain'),
@@ -26,6 +26,7 @@ export const SNOW_STATIONS=[...STATIONS,
  airport('asheville-airport','Asheville Regional Airport','USW00003812',35.43178,-82.53787,645.6),
  airport('charlotte-airport','Charlotte Douglas Airport','USW00013881',35.22254,-80.95433,222.6),
  airport('greensboro-airport','Greensboro Piedmont Triad Airport','USW00013723',36.0969,-79.94316,275),
+ airport('rdu-airport','Raleigh–Durham International Airport','USW00013722',35.89227,-78.78194,120.5),
  airport('wilmington-airport','Wilmington International Airport','USW00013748',34.26678,-77.89987,7)
 ];
 export const snowPlace=id=>SNOW_PLACES.find(p=>p.id===id);
