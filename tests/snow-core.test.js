@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {strictSum,forecastHours,groupForecast,storms,parseStationDays,summarizeDays,localDate} from '../assets/snow-core.js';
+import {SNOW_PLACES,SNOW_STATIONS} from '../assets/snow-places.js';
+test('missing snowfall is never zero',()=>{assert.equal(strictSum([0,2]),2);assert.equal(strictSum([0,null]),null);assert.equal(strictSum([]),null);assert.equal(strictSum([-1]),null);assert.deepEqual(forecastHours(new Map([[3600,0]]),0,2).map(x=>x.inches),[0,null]);});
+test('midnight snowfall belongs to previous Eastern date',()=>{const end=Date.UTC(2026,11,12,5)/1000;assert.equal(localDate(end-1),'2026-12-11');assert.equal(groupForecast([{end,inches:2}])[0].date,'2026-12-11');});
+test('storm gaps are not silently combined with missing hours',()=>{const s=storms([{end:3600,inches:1},{end:7200,inches:null},{end:10800,inches:2}]);assert.equal(s.length,2);assert.equal(s[0].partial,true);});
+test('NOAA rejects missing, blank and quality-flagged values; retains trace',()=>{const rows=parseStationDays('USW00013881202401SNOW'+'   25   '+'-9999   '+'    0T  '+'   12 X '+'        ');assert.equal(rows.length,2);assert.equal(rows[1].trace,true);assert.equal(rows[0].inches,25/25.4);});
+test('incomplete months and leap years retain coverage',()=>{const [r]=summarizeDays([{date:'2024-02-01',inches:2}],'month');assert.equal(r.expected,29);assert.equal(r.available,1);assert.equal(r.inches,null);assert.equal(r.partialInches,2);});
+test('statewide places and station references are unique',()=>{assert.equal(new Set(SNOW_PLACES.map(p=>p.id)).size,SNOW_PLACES.length);for(const p of SNOW_PLACES)if(p.station)assert.ok(SNOW_STATIONS.some(s=>s.id===p.station));});
