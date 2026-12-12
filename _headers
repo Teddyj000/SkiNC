@@ -1,11 +1,7 @@
-/assets/*
-  Cache-Control: public, max-age=3600
-
-/*.html
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-
+# Static pages and mutable frontend assets must revalidate on each visit.
+# API cache lifetimes are managed separately in Pages Functions.
 /*
+  Cache-Control: no-cache, max-age=0, must-revalidate
   X-Frame-Options: SAMEORIGIN
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin

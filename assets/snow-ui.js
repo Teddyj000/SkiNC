@@ -1,4 +1,4 @@
-import {clusterSnowPoints} from './snow-map.js';
+import {clusterSnowPoints} from './snow-map.js?v=3.0.2';
 import {SNOW_PLACES,SNOW_STATIONS,snowPlace,snowStation} from './snow-places.js';
 import {strictSum,localDate} from './snow-core.js';
 const $=id=>document.getElementById(id);
@@ -18,7 +18,7 @@ const placeOpts=selected=>opts(SNOW_PLACES.map(p=>[p.id,p.name+' · '+p.region])
 const logo='<a class="brand" href="/" aria-label="SkiNC home"><svg viewBox="0 0 32 29" fill="none" aria-hidden="true"><path d="M2 25 12 5l7 12 4-7 7 15H2Z" stroke="#b9e9ff" stroke-width="1.7" stroke-linejoin="round"/><path d="m8 13 4-8 5 9-5-3-4 2Z" fill="#b9e9ff"/></svg><span>Ski<b>NC</b></span></a>';
 const links=[['/','Snow dashboard'],['/snowfall/','Snow history'],['/mountains/','Ski resorts'],['/trail-maps/','Trail maps']];
 const navigation=links.map(([url,label])=>'<a href="'+url+'"'+((isArchive?url==='/snowfall/':url==='/')?' aria-current="page"':'')+'>'+label+'</a>').join('');
-const footer='<footer><div class="wrap"><span>© SkiNC · North Carolina snow intelligence</span><span><a href="https://open-meteo.com/">Weather: Open-Meteo</a> · <a href="https://www.ncei.noaa.gov/">NOAA/NCEI</a> · <a href="/methodology/">Methodology</a></span></div></footer>';
+const footer='<footer><div class="wrap"><span>© SkiNC · North Carolina snow intelligence · v3.0.2</span><span><a href="https://open-meteo.com/">Weather: Open-Meteo</a> · <a href="https://www.ncei.noaa.gov/">NOAA/NCEI</a> · <a href="/methodology/">Methodology</a></span></div></footer>';
 function shell(content){$('app').innerHTML='<header><div class="wrap nav">'+logo+'<nav class="navlinks" aria-label="Main navigation">'+navigation+'</nav><span id="status" class="status">Connecting to snow data</span></div></header>'+content+footer;}
 function setStatus(text,live=false){const s=$('status');s.textContent=text;s.classList.toggle('live',live)}
 async function api(url){const c=new AbortController();const timer=setTimeout(()=>c.abort(),29000);try{const r=await fetch(url,{signal:c.signal});const d=await r.json();if(!r.ok||d.error)throw Error(d.error||'Data temporarily unavailable');return d;}finally{clearTimeout(timer)}}
