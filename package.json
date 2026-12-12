@@ -1,10 +1,10 @@
 {
   "name": "skinc",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.0.0",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check assets/app.js && node --check assets/data.js && node --test tests/*.test.js"
+    "check": "node --check assets/app.js && node --check assets/data.js && node --check assets/snow-ui.js && node --check assets/snow-core.js && node --check assets/snow-places.js && node --check functions/snow-common.js && node --check functions/api/snow-grid.js && node --check functions/api/snow-archive.js && node --test tests/*.test.js"
   }
 }

@@ -1,6 +1,17 @@
 # SkiNC — North Carolina Snow Dashboard
 
-**North Carolina skiing. Right now.** https://skincnow.com
+**North Carolina snow forecasting and history, mountains to coast.** https://skincnow.com
+
+## Statewide Snow Intelligence (v3)
+
+The root dashboard and `/snowfall/` now use `assets/snow-ui.js` and `assets/snow-v3.css`, independent of the existing ski resort pages. The homepage covers 32 sample locations, supports rolling past 1/24/72/168-hour model estimates and future 24/72/168-hour model predictions, and displays one selected location's hourly, daily, storm and season detail. The archive provides ERA5 hourly/daily/monthly/annual estimates back to 1940, recent hourly estimates from the latest weather model, and seven independent NOAA station records. Download CSV from the archive. No forecast is described as observed snowfall. Older data is not uniformly measured, and the map is point-based, not an exhaustive statewide grid.
+
+- `/api/snow-grid`: batched point forecasts and retrospective recent estimates, with hourly boundaries in UTC and display in Eastern time. Cache per completed hour; missing intervals remain null.
+- `/api/snow-archive?kind=year&place=boone&year=1993`: ERA5 daily/monthly data. `kind=annual` requests annual summaries from 1940. `kind=hourly&date=1993-03-13` requests one date. Recent hourly data uses recent models, not reanalysis. `kind=season` uses the existing strict season-total helper. `kind=station&station=rdu-airport&year=1993` reads NOAA GHCN-Daily SNOW records, not hourly observations.
+- The daily and annual archive may be rate-limited by the upstream provider, especially long queries. Public free-tier API is for non-commercial use; review the provider terms before monetization. Partial / unavailable data stays explicitly marked.
+- Verify root and archive pages, their endpoints, original resort pages and trail maps after a Cloudflare deployment. This repository does not authenticate to Cloudflare.
+
+### Legacy resort-specific features (still available)
 
 ## What this version contains
 
