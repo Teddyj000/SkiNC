@@ -11,3 +11,39 @@ footer{border-top:1px solid var(--line);padding:24px 0 34px;color:var(--muted);f
 
 /* Five past intervals without cramming small screens. */
 .metrics{grid-template-columns:repeat(5,minmax(0,1fr))}.timeline-link{display:inline-block;margin-top:5px;color:var(--ice);font-weight:750}#location-detail{scroll-margin-top:85px}@media(max-width:850px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.metric:nth-child(3){border-right:0}.metric:nth-child(-n+3){border-bottom:1px solid var(--line)}}@media(max-width:620px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric:nth-child(3){border-right:1px solid var(--line)}.metric:nth-child(4){border-right:0;border-bottom:1px solid var(--line)}.metric:nth-child(5){grid-column:1/-1}.metric:nth-child(2){border-right:0}#location-detail{scroll-margin-top:12px}}
+
+/* Snow map: quiet base map, collision-safe location groups, no zero-inch labels. */
+.map-frame{position:relative;isolation:isolate}
+.snow-basemap{filter:saturate(.45) contrast(.93) brightness(.98)}
+.map-reset{position:absolute;right:10px;top:10px;z-index:500;background:#102235;color:#edf8ff;border:1px solid #526f84;border-radius:8px;padding:7px 10px;font-size:11px;font-weight:700;box-shadow:0 1px 4px #0003}
+.map-reset:hover{background:#28455c}
+#snow-map{background:#bfd3d9;font-family:var(--font)}
+#snow-map .leaflet-control-zoom{border:1px solid #8ba4b2;border-radius:8px;overflow:hidden;box-shadow:0 1px 5px #0002}
+#snow-map .leaflet-control-zoom a{color:#213e52;background:#f2f7fa;border-color:#b7c8d1}
+#snow-map .leaflet-control-attribution{font-size:9px}
+.snow-marker-v3{background:transparent;border:0;display:grid;place-items:center}
+.snow-marker-v3 span{display:flex;justify-content:center;align-items:center;flex-direction:column;width:100%;height:100%;font-family:var(--font);font-weight:800;box-sizing:border-box}
+.snow-amount{border-radius:8px;background:#153b55;color:#edfaff;border:1px solid #8bc9ed;box-shadow:0 2px 5px #183b5566;font-size:12px;line-height:1.1;white-space:nowrap}
+.snow-amount small{font-size:8px;color:#b9e4f9;line-height:1.15;letter-spacing:.06em}
+.snow-amount.past-snow{background:#49396b;border-color:#c5a9f2}
+.snow-amount.past-snow small{color:#eadfff}
+.snow-dot{border-radius:50%;background:#536e81;border:2px solid #f1f6f9;box-shadow:0 1px 3px #1a33414a;color:#fff;font-size:10px}
+.snow-dot.grouped{background:#3e596d;font-size:11px;border-width:2px}
+.snow-dot.missing{background:#d5dce1;border:2px dashed #536e81;box-shadow:none;color:#263b49}
+.snow-marker-v3 .picked{outline:2px solid #167eb8;outline-offset:2px}
+.map-caption{display:grid;gap:7px;line-height:1.45;padding:11px 14px}
+.map-legend{display:flex;align-items:center;flex-wrap:wrap;gap:7px 16px;color:#c1d3e2}
+.map-legend span{display:flex;align-items:center;gap:6px;font-weight:650}
+.map-legend i{width:10px;height:10px;display:inline-block;border-radius:50%;background:#536e81;border:1px solid #8fa7b7}
+.map-legend .legend-snow{background:#8ad6fb;border-color:#8ad6fb;border-radius:3px}
+.map-legend.past .legend-snow{background:#c5a9f2;border-color:#c5a9f2}
+.map-legend .legend-missing{background:transparent;border:1px dashed #a6b8c6}
+#snow-map .leaflet-popup-content-wrapper,#snow-map .leaflet-popup-tip{background:#132638;color:#eff8ff}
+#snow-map .leaflet-popup-content{margin:12px 15px;font:13px var(--font)}
+#snow-map .leaflet-popup-close-button{color:#c8d6e1}
+.snow-popup strong{font-size:14px}.snow-popup p{margin:5px 0 8px;color:#a9c2d2;font-size:11px}
+.popup-locations{display:grid;gap:3px;max-height:170px;overflow:auto;margin-top:6px}
+.popup-location,.popup-zoom{display:flex;justify-content:space-between;gap:12px;align-items:center;background:#20394c;border:1px solid #395569;color:#edf8ff;border-radius:6px;padding:7px 8px;font-size:12px;text-align:left;width:100%}
+.popup-location:hover,.popup-zoom:hover{background:#34566d}.popup-location b{white-space:nowrap;color:#a8e0ff}
+.popup-zoom{font-weight:700;justify-content:center}
+@media(max-width:620px){#snow-map{height:235px}.map-caption{padding:10px 12px;font-size:11px}.map-legend{gap:6px 13px}.map-reset{right:8px;top:8px}}
