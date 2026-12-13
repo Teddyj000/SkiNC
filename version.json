@@ -1,5 +1,1 @@
-{
-  "version": "3.0.2",
-  "map": "clustered snowfall markers",
-  "build": "cache-revalidation"
-}
+{"version":"4.0.0","build":"winter-redesign","map":"North Carolina terrain and offline resort trails"}

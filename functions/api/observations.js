@@ -15,7 +15,7 @@ export function parseGHCN(text){
    const block=line.slice(21+day*8,29+day*8);
    const n=Number(block.slice(0,5));const qflag=block[6];const mflag=block[5];
    // Reject missing and quality-flagged observations.
-   if(!Number.isFinite(n)||n===-9999||qflag?.trim()){vals.push(null);continue}
+   if(block.length!==8||!block.slice(0,5).trim()||!Number.isInteger(n)||n<0||qflag?.trim()){vals.push(null);continue}
    vals.push(Math.max(0,n));if(mflag==='T')trace++;
   }
   if(!months[month])months[month]={month,days:calendarDays};

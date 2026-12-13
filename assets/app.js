@@ -1,184 +1,295 @@
-import {LOCATIONS, RESORTS, PEAKS, STATIONS, getLocation, getResort, getStation} from './data.js';
-import {loadSnowTotalsData} from './snow-totals.js';
-
-const $ = id=>document.getElementById(id);
-const esc = v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const round = n => Number.isFinite(n)?(Math.round(n*10)/10).toFixed(1):'—';
-const whole = n => Number.isFinite(n)?String(Math.round(n)):'—';
-const sum = a => a.reduce((n,x)=>n+(Number.isFinite(x)?x:0),0);
-const formattedDay = d => new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',timeZone:'America/New_York'});
-const shortDay = d => new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'});
-const formattedTime = d => {try{return new Date(d).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York',timeZoneName:'short'})}catch{return 'Unknown'}};
-const yearNow = new Date().getFullYear();
-const storage={get(k,age){try{const x=JSON.parse(localStorage.getItem('skinc-'+k));return x&&Date.now()-x.time<age?x.value:null}catch{return null}},set(k,v){try{localStorage.setItem('skinc-'+k,JSON.stringify({time:Date.now(),value:v}))}catch{}}};
-async function requestJSON(url,timeout=23000){const c=new AbortController(),timer=setTimeout(()=>c.abort(),timeout);try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw Error('Service returned '+r.status);const d=await r.json();if(d.error)throw Error(d.error);return d}finally{clearTimeout(timer)}}
-
-let state={forecast:null,byId:new Map(),pastSnow:null,pastById:new Map(),pastStatus:'loading',reports:null,listings:null,period:3,filter:'all',history:null,historyPlace:'beech',historyStation:'auto',historyYear:yearNow,historyMode:'winter',observations:{},maps:[],loading:true};
-function route(){let p=location.pathname.replace(/\/+$/,'')||'/';if(p==='/')return {kind:'home'};if(p==='/snowfall')return {kind:'snowfall'};if(p==='/mountains')return {kind:'mountains'};if(p==='/trail-maps')return {kind:'trail-maps'};if(p==='/methodology')return {kind:'methodology'};if(p.startsWith('/resorts/')){const resort=getResort(p.split('/')[2]);return resort?{kind:'resort',resort}:{kind:'not-found'}}return {kind:'not-found'}}
-const currentRoute=route();
-if(currentRoute.kind==='home')state.filter='resort';
-const mountainIcon='<svg viewBox="0 0 28 26" width="27" height="26" aria-hidden="true"><path d="M2 22 11.5 4 17 14l3.5-6L27 22H2Z" stroke="#c7f0ff" stroke-width="1.8" stroke-linejoin="round" fill="none"/><path d="m7.5 11 4-7 5 10-5-4-4 5" fill="#a3e6ff"/><path d="m18 12 2.5-4 3.2 8-3.2-3-2.2 2Z" fill="#a3e6ff"/></svg>';
-const logo=`<a class="brand" href="/" aria-label="SkiNC home"><span class="brand-mark">${mountainIcon}</span><span class="brand-word">Ski<span>NC</span></span></a>`;
-const linkPaths=[['/','Dashboard'],['/mountains/','Mountains'],['/snowfall/','Snowfall history'],['/trail-maps/','Trail maps']];
-function shell(inner){
- const path=location.pathname;const links=linkPaths.map(([href,label])=>`<a class="${path===href||path.replace(/\/$/,'')===href.replace(/\/$/,'')?'active':''}" href="${href}">${label}</a>`).join('');
- $('app').innerHTML=`<a class="skip" href="#main">Skip to content</a><header class="topbar"><div class="container nav">${logo}<nav aria-label="Main" class="desktop-nav">${links}</nav><div class="nav-right"><span class="live-pill"><span id="status-dot" class="status-dot loading"></span><span id="feed-status">Checking models</span></span><a class="btn btn-primary btn-sm nav-cta" href="/snowfall/">Snowfall explorer ↗</a><button class="menu-button" id="menu-button" aria-label="Open navigation" aria-expanded="false">☰</button></div></div><nav aria-label="Mobile" id="mobile-nav" class="container mobile-nav">${links}<a href="/methodology/">Data sources</a></nav></header><main id="main">${inner}</main><footer class="footer"><div class="container footer-inner"><div>${logo}<p>North Carolina skiing. Right now. Forecast numbers are model estimates, station snowfall is measured at a specific observing site, and resort snowmaking is not natural snowfall. Verify resort conditions and roads before travel.</p><p>Winter photograph: <a href="https://commons.wikimedia.org/wiki/File:NC_Mountains_in_winter.jpg" rel="noopener noreferrer" target="_blank"><u>ShantellSmith / Wikimedia Commons</u></a>, CC BY-SA 4.0. Forecasts: Open-Meteo. Station records: NOAA GHCN-Daily. Map data: © OpenStreetMap contributors.</p></div><div class="footer-links"><a href="/methodology/">Methodology & sources</a><a href="https://drivenc.gov/" target="_blank" rel="noopener noreferrer">Road conditions ↗</a><a href="https://www.nps.gov/blri/planyourvisit/roadclosures.htm" target="_blank" rel="noopener noreferrer">Parkway closures ↗</a></div></div></footer>`;
- $('menu-button')?.addEventListener('click',()=>{const nav=$('mobile-nav'),expanded=nav.classList.toggle('open');$('menu-button').setAttribute('aria-expanded',String(expanded))});
+import { getResort, LOCATIONS } from './data.js';
+import { snowPlace } from './snow-places.js';
+import {
+  $,
+  api,
+  banner,
+  buttons,
+  date,
+  esc,
+  feet,
+  icon,
+  inches,
+  lastPlace,
+  num,
+  query,
+  remember,
+  resortUrl,
+  route,
+  shell,
+  snowMode,
+  stamp,
+  star,
+  today,
+} from './ui.js';
+import { sky, week, condition } from './weather.js';
+import { explorer, initExplorer } from './explorer.js';
+import {
+  resortConditions,
+  showConditions,
+  trailSection,
+  showTrails,
+  resortList,
+  trailPage,
+} from './resorts.js';
+const detail = route.startsWith('/resorts/') ? getResort(route.split('/')[2]) : null;
+const selected = snowPlace(detail?.id || query.get('place')) || lastPlace();
+const p = selected;
+const state = {
+  view:
+    location.hash === '#past-snow'
+      ? 'past'
+      : ['hourly', 'past'].includes(query.get('view'))
+        ? query.get('view')
+        : 'daily',
+  day: -1,
+  grid: null,
+  forecast: null,
+  season: null,
+  errors: new Set(),
+  loading: false,
+};
+function hero() {
+  return `<section class="vista"><div class="flakes" aria-hidden="true"></div><div class="wrap hero">
+ <div class="spotline">${icon('pin', 16)} North Carolina <i></i> ${feet(p)} elevation</div>
+ <div class="titleline"><h1><button data-find title="Switch location" aria-label="${p.name}, switch location">${p.name} ${icon('down', 30)}</button></h1>${star(p)}</div>
+ <div id="current" aria-live="polite"></div>
+ <div class="hero-base"><div class="totals" id="totals"></div>
+ <div class="quick">${p.slug ? `<a class="ghost" href="/trail-maps/?place=${p.id}">${icon('map')} Trail map</a> <a class="white" href="${detail ? '#conditions' : resortUrl(p)}">${detail ? 'Conditions' : 'Resort details'} ${icon('arrow')}</a>` : `<a class="white" href="/snowfall/?place=${p.id}">Snow history ${icon('arrow')}</a>`}</div></div></div></section>`;
 }
-function statusMessage(msg,kind='loading'){$('feed-status').textContent=msg;$('status-dot').className='status-dot '+kind;}
-function viewTemplate(){
- if(currentRoute.kind==='home')return `<section class="hero dashboard-hero"><div class="hero-glow"></div><div id="snowfall-layer" class="snowfall-layer" aria-hidden="true"></div><div class="container hero-content"><div class="eyebrow" id="storm-eyebrow">NORTH CAROLINA SNOW INTELLIGENCE</div><h1 class="hero-title" id="hero-title">Every mountain.<br><span class="light">Every snow day.</span></h1><p id="hero-copy" class="hero-copy">Compare upcoming snowfall and recent snow estimates at North Carolina’s ski resorts and mountains.</p><div class="hero-actions"><a href="#mountain-forecast" class="btn btn-primary">Forecast ↓</a><a href="#past-snow" class="btn btn-ghost">Past snowfall ↓</a></div></div></section><div class="container snow-dashboard-main"><section class="section-tight snow-compare" id="mountain-forecast"><div class="section-top compact-heading"><div><div class="eyebrow">FUTURE · NATURAL SNOW</div><h2>Snowfall forecast</h2><p>Predicted snowfall, not snow already on the ground.</p></div><a class="text-link" href="/mountains/#mountain-map">Forecast map ↗</a></div><div class="snow-controls"><div><span class="snow-control-label">Locations · applies to both lists</span><div id="mountain-filters" class="filters" role="group" aria-label="Locations"></div></div><div><span class="snow-control-label">Forecast period</span><div id="period-buttons" class="period-control" role="group" aria-label="Forecast calendar days"></div></div></div><div class="panel snow-list-panel"><div class="snow-list-head"><span>Location</span><span id="forecast-window">Forecast total</span></div><div id="forecast-error" aria-live="polite"></div><div id="location-grid"><div class="empty">Loading forecast…</div></div><p class="mini-source snow-list-source">Open-Meteo daily model estimates at the listed elevation. Includes the full first calendar day, not rolling hours. Expand a location for daily snowfall and storm totals. <a class="text-link" href="/methodology/">Data sources ↗</a></p></div></section><section class="section-tight snow-compare" id="past-snow"><div class="section-top compact-heading"><div><div class="eyebrow">PAST · NATURAL SNOW</div><h2>Past snowfall estimates</h2><p>Retrospective model estimates, not measured resort snowfall.</p></div><a href="/snowfall/" class="text-link">Monthly &amp; yearly history ↗</a></div><div class="panel snow-list-panel" id="past-snow-comparison"><div class="empty">Loading past snowfall totals…</div></div></section><section class="section-tight"><div class="section-top compact-heading"><div><div class="eyebrow">THE SKI REPORT</div><h2>Resort conditions</h2><p>Operating status from the North Carolina Ski Areas Association, when a recent report can be verified.</p></div><a class="text-link" href="https://www.goskinc.com/snow-reports/" target="_blank" rel="noopener noreferrer">Official reports ↗</a></div><div class="panel panel-pad" id="resort-reports"><div class="empty">Loading resort reports…</div></div></section></div>`;
- if(currentRoute.kind==='mountains')return `<div class="container snow-dashboard-main"><section class="page-head"><div class="eyebrow">NORTH CAROLINA MOUNTAIN POINTS</div><h1>Explore the mountains.</h1><p>Five ski resorts and eight peaks or towns, with snowfall modeled at the listed elevations.</p></section><section class="section-tight snow-compare" id="mountain-forecast"><div class="section-top compact-heading"><div><div class="eyebrow">FUTURE · NATURAL SNOW</div><h2>Snowfall forecast</h2><p>Predicted snowfall, not snow already on the ground.</p></div><a class="text-link" href="#mountain-map">Forecast map ↗</a></div><div class="snow-controls"><div><span class="snow-control-label">Locations · applies to both lists</span><div id="mountain-filters" class="filters" role="group" aria-label="Locations"></div></div><div><span class="snow-control-label">Forecast period</span><div id="period-buttons" class="period-control" role="group" aria-label="Forecast calendar days"></div></div></div><div class="panel snow-list-panel"><div class="snow-list-head"><span>Location</span><span id="forecast-window">Forecast total</span></div><div id="forecast-error" aria-live="polite"></div><div id="location-grid"><div class="empty">Loading forecast…</div></div><p class="mini-source snow-list-source">Open-Meteo daily model estimates at the listed elevation. Includes the full first calendar day, not rolling hours. Expand a location for daily snowfall and storm totals. <a class="text-link" href="/methodology/">Data sources ↗</a></p></div></section><section class="section-tight snow-compare" id="past-snow"><div class="section-top compact-heading"><div><div class="eyebrow">PAST · NATURAL SNOW</div><h2>Past snowfall estimates</h2><p>Retrospective model estimates, not measured resort snowfall.</p></div><a href="/snowfall/" class="text-link">Monthly &amp; yearly history ↗</a></div><div class="panel snow-list-panel" id="past-snow-comparison"><div class="empty">Loading past snowfall totals…</div></div></section><section class="section-tight" id="mountain-map"><div class="section-top"><div><h2>Forecast map</h2><p>Predicted snowfall for the selected calendar-day window and locations above.</p></div></div><div class="panel map-panel"><div id="snow-map" class="map-canvas"></div></div></section></div>`;
- if(currentRoute.kind==='snowfall')return `<div class="container"><section class="page-head"><div class="eyebrow">HISTORICAL SNOWFALL & OBSERVATIONS</div><h1>The snow archive.</h1><p>Explore modeled snowfall back to 2016 and compare it with NOAA climate-station measurements where available. Every value identifies its origin, location, and coverage.</p></section><div class="notice"><span class="notice-icon">◈</span><div><strong>Not all snow totals mean the same thing.</strong> A resort's season report, a historical model, and a NOAA station measurement are separate datasets. We never silently combine them, and we don't call modeled snowfall “actual.”</div></div><section class="section-tight"><div class="panel panel-pad"><div class="control-row"><div class="form-group" style="min-width:190px;flex:2"><label class="control-label" for="history-place">Mountain / location</label><select class="select" id="history-place">${LOCATIONS.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div><div class="form-group" style="flex:1"><label class="control-label" for="history-year">Ending year</label><select class="select" id="history-year">${Array.from({length:yearNow-2016+1},(_,i)=>yearNow-i).map(y=>`<option value="${y}">${y}</option>`).join('')}</select></div><div class="form-group" style="flex:2"><label class="control-label" for="history-station">Independent station</label><select class="select" id="history-station"><option value="auto">Nearest supported station / none</option>${STATIONS.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}<option value="none">Do not show station data</option></select></div></div><div style="margin-top:20px" id="history-mode" class="period-control" role="group" aria-label="Historical period"><button data-mode="winter" aria-pressed="true">Winter season (Oct–Apr)</button><button data-mode="calendar" aria-pressed="false">Calendar year</button></div><div class="mini-source" style="margin-top:14px" id="history-source">Historical model values and station readings will load for the selected location.</div></div></section><section class="section-tight"><div class="section-top"><div><div class="eyebrow">MONTH BY MONTH</div><h2 id="history-title">Snowfall by month</h2><p id="history-intro">Daily amounts aggregated by calendar month, in inches.</p></div></div><div class="panel history-chart" id="history-chart"><div class="empty">Loading historical model and station data…</div></div></section><section class="section-tight"><div class="section-top"><div><div class="eyebrow">SEASON-TO-SEASON</div><h2>How the years stack up</h2><p>Same location, same modeled data source. Incomplete years are labeled, never presented as complete seasons.</p></div></div><div class="panel history-chart" id="year-comparison"><div class="empty">Loading historical comparisons…</div></div></section><section class="section"><div class="section-top"><div><div class="eyebrow">SOURCE VERIFICATION</div><h2>What's actually been measured?</h2></div></div><div class="panel panel-pad" id="station-details"><div class="empty">Station information will appear here.</div></div></section></div>`;
- if(currentRoute.kind==='resort'){const r=currentRoute.resort;return `<div class="resort-hero"><div class="container"><a class="text-link" href="/mountains/">← All mountains</a><div class="eyebrow" style="margin-top:25px">${esc(r.region).toUpperCase()} · SKI RESORT</div><h1>${esc(r.name)}</h1><p>Natural snowfall forecasts at approximately ${Math.round(r.elevation*3.28084).toLocaleString()} ft, resort condition reports, historical snow data, and real mapped ski runs. Everything important for your next trip in one place.</p><div class="hero-actions"><a class="btn btn-primary" href="#weather">See forecast ↓</a><a class="btn" href="#trail-map">Explore ski runs ↓</a><a class="btn btn-ghost" href="${esc(r.report)}" target="_blank" rel="noopener noreferrer">Official conditions ↗</a></div></div></div><div class="container"><section class="section-tight" id="past-snow"><div class="section-top"><div><div class="eyebrow">PAST NATURAL SNOWFALL · MODEL ESTIMATES</div><h2>Snowfall so far</h2><p>Recent snowfall and the winter season at this mountain’s modeled elevation.</p></div></div><div class="panel panel-pad" id="resort-past-snow" aria-live="polite"><div class="empty">Loading past snowfall totals…</div></div><h3 class="snow-other-heading">Other snowfall sources</h3><div id="resort-snow-history" class="comparison-grid other-snow-sources">${Array.from({length:2},()=>'<div class="skeleton"></div>').join('')}</div><div style="margin-top:12px"><a class="text-link" href="/snowfall/?place=${encodeURIComponent(r.id)}">Explore historical snowfall ↗</a></div></section><section class="section" id="weather"><div class="section-top"><div><div class="eyebrow">SEVEN-DAY FORECAST</div><h2>When is the snow arriving?</h2><p>Modeled near the ski area summit. Snowfall, rain and temperature vary across the mountain.</p></div></div><div class="panel panel-pad"><div id="resort-forecast-summary" class="resort-forecast-summary"></div><div id="resort-week" class="table-scroll"><div class="empty">Loading daily snowfall forecast…</div></div><div class="mini-source" style="margin-top:14px">Snowfall estimates are natural snowfall only, not machine-made snow. Always confirm conditions on the resort's official report.</div></div></section><section class="section-tight"><div class="section-top"><div><div class="eyebrow">SLOPES AND OPERATIONS</div><h2>What's open?</h2><p>Fresh association status when available; live trail and lift counts require the resort's own report.</p></div></div><div class="panel panel-pad" id="resort-conditions"><div class="empty">Checking the latest resort report…</div></div></section><section class="section" id="trail-map"><div class="section-top"><div><div class="eyebrow">EXPLORE THE MOUNTAIN</div><h2>Interactive trail map</h2><p>Real community-mapped piste and lift geometries, color-coded by published difficulty. This is not an operating-status map.</p></div><a class="text-link" href="${esc(r.map)}" target="_blank" rel="noopener noreferrer">Official mountain map ↗</a></div><div class="panel trail-wrap"><div id="resort-trail-map" class="trail-map"></div><div class="trail-overlay-note">Map from OpenStreetMap contributions where available. Incomplete community coverage is possible. Consult the official trail map for navigation or closures.</div></div><div class="map-legend"><span><i class="legend-dot" style="background:#67c8a4"></i>Easy</span><span><i class="legend-dot" style="background:#72bde6"></i>Intermediate</span><span><i class="legend-dot" style="background:#151d30;border:1px solid #94a8b5"></i>Advanced</span><span><i class="legend-dot" style="background:#d7b1d0"></i>Expert</span><span><i class="legend-dot" style="background:#e6c282"></i>Lifts</span></div><div id="trail-inventory" class="panel panel-pad" style="margin-top:14px"><div class="empty">Loading community trail geometry…</div></div></section><section class="section"><div class="section-top"><div><div class="eyebrow">BEFORE YOU DRIVE</div><h2>Plan with the right information</h2></div></div><div class="list-links"><a class="btn" href="${esc(r.report)}" target="_blank" rel="noopener noreferrer">Official resort conditions ↗</a><a class="btn" href="${esc(r.webcam)}" target="_blank" rel="noopener noreferrer">Resort cameras & updates ↗</a><a class="btn" href="https://drivenc.gov/" target="_blank" rel="noopener noreferrer">NC road closures ↗</a><a class="btn" href="https://www.nps.gov/blri/planyourvisit/roadclosures.htm" target="_blank" rel="noopener noreferrer">Parkway status ↗</a></div></section></div>`}
- if(currentRoute.kind==='trail-maps')return `<div class="container"><section class="page-head"><div class="eyebrow">SKI TERRAIN · GEOGRAPHIC EXPLORATION</div><h1>Follow every line.</h1><p>Explore real community-mapped trails on interactive terrain maps. Difficulty colors, run labels, lifts and the resort's official trail map are all within reach. We do not draw invented piste routes.</p></section><div class="location-grid">${RESORTS.map(r=>`<a href="/resorts/${r.slug}/#trail-map" class="panel location-card"><div class="location-region">${esc(r.region)}</div><h2 class="location-name">${esc(r.name)}</h2><div class="location-sub">Mapped ski trails and lifts · ${esc(r.town)}, NC</div><div class="location-values"><span class="text-link">Explore trail map</span><span class="loc-arrow">↗</span></div></a>`).join('')}</div><section class="section"><div class="notice"><span class="notice-icon">⌁</span><div><strong>A note about accuracy.</strong> These are actual OpenStreetMap geometries when contributors have mapped them. They are different from the custom artist-drawn maps used on earlier versions of SkiNC, which aren't in the current GitHub repository. Where community mapping is incomplete, we direct you to the resort's official map rather than fabricate a trail.</div></div></section></div>`;
- if(currentRoute.kind==='methodology')return `<div class="container"><section class="page-head"><div class="eyebrow">WEATHER DATA YOU CAN TRUST</div><h1>What the numbers actually mean.</h1><p>Snow forecasts can be wrong. Resort reporting, independent observations, and retrospective weather models are measuring or estimating different things. SkiNC makes those differences explicit.</p></section><div class="section-tight"><div class="panel method-box"><h3>1. Future snowfall forecast — modeled, not observed</h3><p>The forecast comes from <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">Open-Meteo</a>, sampled at each mountain's approximate summit or geographic elevation. Daily snowfall is measured in model centimeters and converted to inches at 2.54 cm per inch. Three-day and seven-day forecasts sum the first calendar dates shown (normally starting today), not rolling 72-hour or 168-hour periods. Different models, summit exposures, and local terrain can produce different real outcomes.</p><p>Storm totals group adjacent forecast days with meaningful snowfall. We allow one quiet day inside a storm sequence, so a three-day event is not necessarily three consecutive days with accumulation. The winter-wonderland theme appears when a tracked location forecasts at least 3 inches during the first three forecast calendar days, and becomes more dramatic at 6 inches.</p><h3>2. Independent station snowfall — observed at a specific instrument</h3><p>These data are actual <a href="https://www.ncei.noaa.gov/pub/data/ghcn/daily/" target="_blank" rel="noopener noreferrer">NOAA GHCN-Daily</a> reports, not resort slope measurements. We currently support named NOAA stations at Beech Mountain and Mount Mitchell. A station has its own elevation, location, timing and possible missing readings. NOAA SNOW observations are stored in millimeters; the site converts to inches. Quality-flagged and missing days are excluded. Monthly values with missing days are marked incomplete.</p><h3>3. Historic snowfall model — reconstructed, not a station record</h3><p>The <a href="https://open-meteo.com/en/docs/historical-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Historical Weather API</a> provides historical modeled/reanalysis snowfall values. These are useful for comparing different locations and years. They do not independently prove snowfall at a summit, on a ski trail, or at a climate station. Recent archive days can lag real time. SkiNC bridges the delay with recent model hours and joins both sources without overlap. Past 24h, 3-day and 7-day totals end at the last completed hour. The season runs October 1 through April 30, Eastern time. Missing hours are never treated as zero; these are estimates, not measurements.</p><h3>4. Resort-reported seasonal snowfall — separate source</h3><p>Resorts may measure snow on specific slopes, at the base, or at other locations; season totals are not standardized across ski areas. SkiNC only displays a numerical resort-reported seasonal total if it can retrieve it with a verifiable source and report time. Otherwise the field is shown as unavailable with a direct link to the resort's official report. Snowmaking is never counted as natural snowfall.</p><h3>5. Resort opening status and trail geometry</h3><p>Association operating status is retrieved from the <a href="https://www.goskinc.com/snow-reports/" target="_blank" rel="noopener noreferrer">North Carolina Ski Areas Association</a>; only reports updated within 48 hours are treated as current. Trail geometry comes from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> via Overpass. These community records may not cover all runs and do not establish which pistes or lifts are open. Follow official resort postings and signage.</p><h3>6. Travel safety</h3><p>Check <a href="https://drivenc.gov/" target="_blank" rel="noopener noreferrer">DriveNC</a> for road and snow/ice conditions and the <a href="https://www.nps.gov/blri/planyourvisit/roadclosures.htm" target="_blank" rel="noopener noreferrer">Blue Ridge Parkway</a> for closures. Weather conditions can change faster than published reports; SkiNC is decision support, not a travel safety guarantee.</p><p class="mini-source">Attribution: Open-Meteo, NOAA NCEI, NCSAA, OpenStreetMap contributors. Photo: ShantellSmith (CC BY-SA 4.0). SkiNC does not claim affiliation with these organizations.</p></div></div></div>`;
- return `<div class="container"><section class="page-head"><div class="eyebrow">PAGE NOT FOUND</div><h1>Wrong turn on the mountain.</h1><p>That page isn't available. Head back to the snow dashboard.</p><p><a class="btn btn-primary" href="/">Back to SkiNC</a></p></section></div>`;
+function summary() {
+  const c = state.forecast?.current;
+  const weather = Number.isFinite(c?.temperature_2m);
+  $('current').innerHTML = weather
+    ? `${sky(c.weather_code, c.is_day === 0)}<span class="temperature">${num(c.temperature_2m)}°<small>F</small></span><span class="conditions">${condition(c.weather_code)}</span><span class="wind">${icon('wind', 22)} ${num(c.wind_speed_10m, ' mph')}</span>`
+    : `<span class="weather-state">${state.errors.has('weather') ? 'Current weather unavailable' : 'Checking the weather…'}</span>`;
+  const grid = state.point;
+  const totals = [
+    ['Last 24h', grid?.past?.h24],
+    ['Next 24h', grid?.future?.h24],
+    ['Next 72h', grid?.future?.h72],
+    ['This season', state.season?.inches],
+  ];
+  $('totals').innerHTML = totals
+    .map(
+      ([tag, val], i) =>
+        `<div title="${i === 0 ? 'Recent model estimate' : i === 3 ? 'Estimated snowfall · Oct–Apr' : 'Rolling snowfall forecast'}"><span>${tag}</span><strong>${inches(val)}</strong></div>`,
+    )
+    .join('');
 }
-
-function weatherRows(){return LOCATIONS.map(loc=>({loc,dat:state.byId.get(loc.id)}));}
-function weatherPeriod(dat,days=state.period){const values=dat?.days?.slice(0,days);return values?.length===days&&values.every(d=>Number.isFinite(d.snow))?sum(values.map(d=>d.snow)):null}
-function updateSnowMode(){const max=Math.max(0,...[...state.byId.values()].map(d=>weatherPeriod(d,3)||0));document.body.classList.toggle('snow-watch',max>=3);document.body.classList.toggle('snowstorm',max>=6);const layer=$('snowfall-layer');if(!layer)return;layer.replaceChildren();if(max<3)return;const count=matchMedia('(prefers-reduced-motion: reduce)').matches?0:(max>=6?68:35);for(let i=0;i<count;i++){const f=document.createElement('span');f.className='flake';f.style.cssText=`left:${(i*47.31)%100}%;animation-delay:-${(i*1.71)%9}s;animation-duration:${5+(i*7)%7}s;opacity:${.3+(i%6)*.11};width:${i%4===0?4:2}px;height:${i%4===0?4:2}px`;layer.append(f)}}
-function transformForecast(raw){const byId=new Map();for(const row of raw.items||[]){const f=row.forecast,d=f.daily||{};if(!Array.isArray(d.time)||!Array.isArray(d.snowfall_sum))continue;const unit=f.daily_units?.snowfall_sum||'cm';const factor=/\binch\b|^in$/i.test(unit)?1:1/2.54;const days=d.time.map((date,i)=>({date,snow:typeof d.snowfall_sum[i]==='number'?Math.max(0,d.snowfall_sum[i]*factor):null,high:d.temperature_2m_max?.[i],low:d.temperature_2m_min?.[i],rainMm:d.rain_sum?.[i],wind:d.wind_speed_10m_max?.[i],prob:d.precipitation_probability_max?.[i],code:d.weather_code?.[i]}));if(days.length)byId.set(row.id,{days,current:f.current||{},hourly:f.hourly||{},unit});}return byId}
-async function fallbackForecast(){
- const qs=new URLSearchParams({latitude:LOCATIONS.map(x=>x.lat).join(','),longitude:LOCATIONS.map(x=>x.lon).join(','),elevation:LOCATIONS.map(x=>x.elevation).join(','),timezone:'America/New_York',temperature_unit:'fahrenheit',wind_speed_unit:'mph',forecast_days:'7',current:'temperature_2m,weather_code,wind_speed_10m',daily:'snowfall_sum,temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,rain_sum,wind_speed_10m_max'});
- const raw=await requestJSON('https://api.open-meteo.com/v1/forecast?'+qs,22000);const forecasts=Array.isArray(raw)?raw:[raw];return {source:'Open-Meteo (direct)',fetchedAt:new Date().toISOString(),items:forecasts.map((forecast,i)=>({id:LOCATIONS[i]?.id,forecast}))};
+function forecastPanel() {
+  return `<section class="panel forecast" id="weather">
+ <div class="forecast-head spread"><div class="heading"><h2 id="forecast-title">7-day forecast</h2><span class="when" id="updated"></span></div>
+ <div class="seg" id="view" role="group" aria-label="Forecast view">${buttons(
+   [
+     ['daily', 'Daily'],
+     ['hourly', 'Hourly'],
+     ['past', 'Past snow'],
+   ],
+   state.view,
+ )}</div></div>
+ <div id="load-state" role="status"></div><div id="outlook"></div>
+ <div id="events"></div>
+ </section>`;
 }
-async function loadForecast(){
- const cached=storage.get('forecast',30*60*1000);
- if(cached){applyForecast(cached,true)}
- try{let v;try{v=await requestJSON('/api/forecast',21000)}catch{v=await fallbackForecast()}if(!v.items?.length)throw Error('No weather locations returned');storage.set('forecast',v);applyForecast(v,false)}
- catch(err){if(!state.forecast){state.loading=false;statusMessage('Forecast unavailable','offline');renderWeatherUnavailable();}else{statusMessage('Using saved forecast','offline')}}
+function daily() {
+  const days = week(state.forecast);
+  // Use a full local day of hourly snow if the daily provider is missing.
+  for (const day of days) {
+    const window = state.point?.days?.find((d) => d.date === day.iso);
+    if (day.snow === null && window?.hours >= 23 && day.iso > today()) day.snow = window.inches;
+  }
+  const choose = days[state.day];
+  const unit = (v) => (Number.isFinite(v) ? (v / 25.4).toFixed(2) + '″' : '—');
+  return `<div class="days">${days
+    .map(
+      (
+        d,
+        i,
+      ) => `<button class="day ${i === 0 ? 'today' : ''}" data-day="${i}" aria-expanded="${i === state.day}" title="${d.date} · ${condition(d.code)} · More details">
+ <span class="dayname">${d.label}<small>${d.date}</small></span>
+ ${sky(d.code)}
+ <span class="temps">${num(d.high, '°')} <small>${num(d.low, '°')}</small></span>
+ <span class="accum ${d.snow > 0 ? 'positive' : ''}">${icon('snow', 16)} ${inches(d.snow)}</span>
+ </button>`,
+    )
+    .join('')}</div>
+ ${choose ? `<div class="more-day"><strong>${choose.date} · ${condition(choose.code) || 'No weather data'}</strong><span>${icon('water')} ${num(choose.chance, '%')} precip. chance</span><span>Rain ${unit(choose.rain)}</span><span>${icon('wind')} ${num(choose.wind, ' mph')} peak wind</span><button class="icon-button" data-day="-1" aria-label="Close day details">${icon('x')}</button></div>` : ''}`;
 }
-function applyForecast(v,cached){state.forecast=v;state.byId=transformForecast(v);state.loading=false;statusMessage((cached?'Saved forecast · ':'Updated · ')+formattedTime(v.fetchedAt),'');if($('forecast-error'))$('forecast-error').innerHTML='';updateSnowMode();updatePage();}
-function renderWeatherUnavailable(){const message='<div class="notice notice-danger"><span class="notice-icon">!</span><div><strong>Live forecast unavailable.</strong> Weather model data could not be reached. We will not display invented or outdated snowfall totals as current. <button class="btn btn-sm" id="retry-weather" type="button">Retry forecast</button></div></div>';
- for(const id of ['resort-week','forecast-error'])if($(id))$(id).innerHTML=message;
- if($('resort-forecast-summary'))$('resort-forecast-summary').innerHTML='';
- renderLocations();renderPastSnow();if($('retry-weather'))$('retry-weather').addEventListener('click',loadForecast);
+function hourChart(rows, past = false) {
+  if (!rows?.length)
+    return `<div class="empty">${state.loading ? 'Loading hourly snow…' : 'Hourly snow unavailable'}</div>`;
+  const max = Math.max(0.1, ...rows.map((h) => h.inches || 0));
+  const time = (t) => date(t * 1000, { hour: 'numeric', timeZoneName: 'short' });
+  return `<div class="chart-scroll" tabindex="0" aria-label="Hourly snowfall"><div class="hours ${past ? 'past' : ''}">${rows.map((h) => `<div title="Hour ending ${stamp(h.end)}"><b>${inches(h.inches)}</b><div><i style="height:${Number.isFinite(h.inches) ? Math.max(2, (h.inches / max) * 100) : 0}%"></i></div><span>${time(h.end).split(' ').slice(0, 2).join(' ')}</span></div>`).join('')}</div></div>
+ <div class="hint">${past ? 'Recent estimates' : 'Forecast'} · Snow per hour ending at the time shown, Eastern time.</div>`;
 }
-function updatePage(){if(!state.forecast)return;const kind=currentRoute.kind;if(kind==='home'){renderHome();renderLocations()}if(kind==='mountains'){renderLocations();drawForecastMap()}if(kind==='resort'){renderResortWeather()} }
-function setPeriodButtons(){const el=$('period-buttons');if(!el)return;if(!el.children.length){el.innerHTML=[[1,'Today'],[3,'3 days'],[7,'7 days']].map(([n,label])=>'<button type="button" data-period="'+n+'">'+label+'</button>').join('');el.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{state.period=+b.dataset.period;setPeriodButtons();renderLocations();drawForecastMap()}))}el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.period===state.period)));}
-function renderHome(){const max3=Math.max(0,...weatherRows().map(x=>weatherPeriod(x.dat,3)??0));const isStorm=max3>=3;
- if($('hero-title'))$('hero-title').innerHTML=isStorm?(max3>=6?'A major snow event<br><span class="light">is in the forecast.</span>':'Snow is on<br><span class="light">the horizon.</span>'):'Every mountain.<br><span class="light">Every snow day.</span>';
- if($('hero-copy'))$('hero-copy').textContent=isStorm?'Snow is in the mountain forecast. Compare ski resorts or select all locations to include the highest peaks.':'Compare upcoming snowfall and recent snow estimates at North Carolina’s ski resorts and mountains.';
- if($('storm-eyebrow'))$('storm-eyebrow').textContent=isStorm?'❄ NORTH CAROLINA STORM WATCH':'NORTH CAROLINA SNOW INTELLIGENCE';
+function pastView() {
+  const past = state.point?.past;
+  return `<div class="recent">${[
+    ['Last hour', past?.h1],
+    ['Last 24h', past?.h24],
+    ['Last 3 days', past?.h72],
+    ['Last 7 days', past?.h168],
+    [state.season?.seasonLabel || 'Season', state.season?.inches],
+  ]
+    .map(([t, n]) => `<div><span>${t}</span><b>${inches(n)}</b></div>`)
+    .join('')}</div>${hourChart(state.point?.pastHours?.slice(-24), true)}`;
 }
-function filteredRows(){return weatherRows().filter(({loc})=>state.filter==='all'||loc.type===state.filter);}
-function locationHref(loc){return loc.type==='resort'?'/resorts/'+loc.slug+'/':'/snowfall/?place='+encodeURIComponent(loc.id)}
-function filterButtons(){const el=$('mountain-filters');if(!el)return;if(!el.children.length){el.innerHTML=[['resort','Ski resorts'],['all','All locations'],['peak','Peaks & towns']].map(([v,label])=>'<button type="button" class="filter-button" data-filter="'+v+'">'+label+'</button>').join('');el.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{state.filter=b.dataset.filter;filterButtons();renderLocations();renderPastSnow();drawForecastMap()}))}el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===state.filter)));}
-function dateRange(first,last){return first===last?shortDay(first):shortDay(first)+' – '+shortDay(last)}
-function stormDetails(days){if(days.length<7||days.slice(0,7).some(d=>!Number.isFinite(d.snow)))return '<p class="mini-source">Storm totals unavailable: incomplete forecast.</p>';const groups=[];let active=null;for(let i=0;i<7;i++){if(days[i].snow>=.1){if(!active)active={start:i,end:i};else active.end=i;}else if(active&&i-active.end>1){groups.push(active);active=null;}}if(active)groups.push(active);if(!groups.length)return '<p class="mini-source">No forecast snow event of 0.1″ or more.</p>';return '<div class="snow-storm-details"><strong>Forecast storm totals</strong>'+groups.map(g=>'<div><span>'+esc(dateRange(days[g.start].date,days[g.end].date))+'</span><b>'+snowText(sum(days.slice(g.start,g.end+1).map(d=>d.snow)))+'</b></div>').join('')+'</div>';}
-function renderLocations(){const el=$('location-grid');if(!el)return;filterButtons();setPeriodButtons();const expanded=new Set([...el.querySelectorAll('details[open]')].map(d=>d.dataset.location));const rows=filteredRows().sort((a,b)=>(weatherPeriod(b.dat)??-1)-(weatherPeriod(a.dat)??-1));const dates=weatherRows().find(x=>x.dat?.days.length>=state.period)?.dat.days;
- if($('forecast-window'))$('forecast-window').textContent='Forecast '+(dates?dateRange(dates[0].date,dates[state.period-1].date):state.period===1?'today':state.period+' days');
- el.innerHTML=rows.map(({loc,dat})=>{const total=weatherPeriod(dat),days=dat?.days||[],href=locationHref(loc);return '<details class="snow-location" data-location="'+esc(loc.id)+'"'+(expanded.has(loc.id)?' open':'')+'><summary><span class="snow-location-title"><strong>'+esc(loc.name)+'</strong><small>'+esc(loc.region)+' · '+Math.round(loc.elevation*3.28084).toLocaleString()+' ft</small></span><span class="snow-location-value'+(total>=.1?' has-snow':'')+'">'+snowText(total)+'</span><span class="snow-chevron" aria-hidden="true">⌄</span></summary><div class="snow-detail">'+(days.length?'<div class="snow-detail-label">7-day forecast · daily snowfall</div><div class="snow-daily-grid">'+days.slice(0,7).map(d=>'<div><span>'+esc(formattedDay(d.date))+'</span><small>'+esc(shortDay(d.date))+'</small><b>'+snowText(d.snow)+'</b></div>').join('')+'</div>'+stormDetails(days):'<p class="mini-source">'+(state.loading?'Loading forecast…':'Forecast unavailable')+'</p>')+'<a class="text-link" href="'+href+'">'+(loc.type==='resort'?'Resort forecast, conditions & trails':'Historical snowfall')+' ↗</a></div></details>'}).join('');
+function outlook() {
+  const s = state,
+    d = s.point,
+    past = s.view === 'past',
+    hourly = s.view === 'hourly';
+  $('forecast-title').textContent = past ? 'Recent snowfall' : hourly ? 'Next 24 hours' : '7-day forecast';
+  const updated = s.view === 'daily' ? Date.parse(s.weatherTime) / 1000 : s.grid?.asOf;
+  $('updated').innerHTML = Number.isFinite(updated)
+    ? `<i></i> Updated ${date(updated * 1000, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short', ...(date(updated * 1000, { day: 'numeric' }) !== today().slice(-2).replace(/^0/, '') ? { month: 'short', day: 'numeric' } : {}) })}`
+    : '';
+  $('load-state').innerHTML = s.errors.size
+    ? `<div class="notice">${[...s.errors].join(', ')} unavailable. ${s.forecast || s.grid ? 'Check the update time for saved values.' : ''} <button data-retry>Retry</button></div>`
+    : '';
+  for (const b of $('view').children) b.setAttribute('aria-pressed', String(b.dataset.value === s.view));
+  const left = $('outlook').querySelector('.chart-scroll')?.scrollLeft || 0;
+  $('outlook').innerHTML = past ? pastView() : hourly ? hourChart(d?.nextHours?.slice(0, 24)) : daily();
+  const info = $('outlook').querySelector('.more-day');
+  if (info && matchMedia('(max-width:760px)').matches)
+    $('outlook').querySelector('[aria-expanded="true"]')?.after(info);
+  if (left && $('outlook').querySelector('.chart-scroll'))
+    $('outlook').querySelector('.chart-scroll').scrollLeft = left;
+  const events = d?.storms || [];
+  $('events').innerHTML = past
+    ? `<div class="event-line">Model estimates · Season runs October through April <a href="/snowfall/?place=${p.id}">History ${icon('arrow', 16)}</a></div>`
+    : `<div class="event-line"><span>${icon('snow', 18)} <strong>Next 7 days</strong> ${inches(d?.future?.h168)} forecast</span>
+ ${events.length ? `<button id="storms" aria-expanded="${!!s.expanded}">${events.length} snow event${events.length === 1 ? '' : 's'} ${icon('down', 16)}</button>` : `<a href="/snowfall/?place=${p.id}">Snow history ${icon('arrow', 16)}</a>`}</div>
+ ${events.length && s.expanded ? `<div class="storm-list">${events.map((event) => `<div><span>${stamp(event.start)} – ${stamp(event.end)} ${event.partial ? '(partial)' : ''}</span><b>${inches(event.inches)}</b></div>`).join('')}<small>Events include up to six dry hours between periods of snow.</small></div>` : ''}`;
 }
-const pastFields=[['last24','Last 24h'],['last3','Last 3 days'],['last7','Last 7 days'],['season','Season total']];
-const snowText=n=>Number.isFinite(n)?round(n)+'″':'—';
-function pastMetrics(id){const item=state.pastById.get(id);return '<div class="past-metrics">'+pastFields.map(([key,label])=>'<div class="past-metric"><span>'+esc(label)+'</span><b>'+snowText(item?.[key])+'</b></div>').join('')+'</div>';}
-function pastExplanation(){
- const d=state.pastSnow;
- return 'Open-Meteo historical and recent hourly model estimates, not measured resort snowfall or snowmaking. '+(d?'Rolling windows end '+formattedTime(d.asOf)+'. Season '+esc(d.seasonLabel)+' begins October 1 and ends April 30; total through '+formattedTime(d.seasonThrough)+'. ':'')+(state.pastStatus==='loading'?'Loading past model data. ':state.pastStatus==='unavailable'?'Past data could not be retrieved. ':state.pastStatus==='saved'?'Using saved data. ':d?.errors?.length?'Some model sources are unavailable. ':'')+'A dash means incomplete or unavailable data, not zero.';
+function forecastPage() {
+  if (!detail) remember(p.id);
+  shell(`${hero()}<div class="wrap foreground">${forecastPanel()}
+ <div class="below"><span>Natural snow estimates · Daily totals use calendar days. Rolling totals <span id="cutoff">use the last full hour</span>.</span><a href="/methodology/">Data sources ${icon('out', 13)}</a></div>
+ ${detail ? resortConditions(p) + trailSection(p) : explorer()}
+ </div>`);
+  summary();
+  outlook();
+  const map = detail ? null : initExplorer(p);
+  if (detail) {
+    showConditions(p);
+    showTrails(p);
+  }
+  $('weather').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-retry')) {
+      refresh();
+      return;
+    }
+    if (b.dataset.value) {
+      state.view = b.dataset.value;
+      state.day = -1;
+    }
+    const priorDay = state.day;
+    if (b.dataset.day) state.day = +b.dataset.day === state.day ? -1 : +b.dataset.day;
+    if (b.id === 'storms') state.expanded = !state.expanded;
+    outlook();
+    if (b.dataset.day)
+      document
+        .querySelector(`[data-day="${state.day < 0 ? priorDay : state.day}"]`)
+        ?.focus({ preventScroll: true });
+    if (b.id === 'storms') $('storms')?.focus({ preventScroll: true });
+  };
+  if ($('refresh')) $('refresh').onclick = refresh;
+  async function refresh() {
+    if (state.loading) return;
+    state.loading = true;
+    if ($('refresh')) $('refresh').disabled = true;
+    const part = async (label, load) => {
+      try {
+        await load();
+        state.errors.delete(label);
+      } catch {
+        state.errors.add(label);
+      }
+      summary();
+      outlook();
+    };
+    await Promise.all([
+      part('weather', async () => {
+        const data = await localWeather(p);
+        if (!data.forecast?.daily?.time?.includes(today())) throw Error('Weather unavailable');
+        state.forecast = data.forecast;
+        state.weatherTime = data.fetchedAt;
+        if (!Number.isFinite(data.forecast?.current?.temperature_2m))
+          throw Error('Missing current conditions');
+      }),
+      part('snow totals', async () => {
+        const grid = await api('/api/snow-grid');
+        if (!Number.isFinite(grid.asOf) || !grid.items?.length) throw Error('Incomplete data');
+        state.grid = grid;
+        state.point = grid.items.find((row) => row.id === p.id);
+        $('cutoff').textContent = 'use ' + stamp(grid.asOf);
+        map?.setData(grid);
+        snowMode(Math.max(0, ...grid.items.map((row) => row.future?.h72 || 0)));
+        if (!state.point || !Number.isFinite(state.point.future?.h72)) throw Error('Missing location');
+      }),
+      part('season total', async () => {
+        const data = await api('/api/snow-archive?kind=season&place=' + p.id);
+        if (!Number.isFinite(data.inches)) throw Error('Incomplete season');
+        state.season = data;
+      }),
+    ]);
+    state.loading = false;
+    if ($('refresh')) $('refresh').disabled = false;
+    if (!state.grid) map?.setData(null);
+    outlook();
+  }
+  refresh();
+  setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 600000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() / 1000 - (state.grid?.asOf || 0) > 3600) refresh();
+  });
 }
-function renderPastSnow(){
- const home=$('past-snow-comparison'),detail=$('resort-past-snow');
- if(home){const rows=filteredRows(),scope=state.filter==='resort'?'Ski resorts':state.filter==='peak'?'Peaks & towns':'All locations';home.innerHTML='<div class="snow-past-scope">'+scope+' · inches</div><table class="snow-past-table"><thead><tr><th scope="col">Location</th>'+pastFields.map(([,label])=>'<th scope="col">'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(({loc})=>'<tr><th scope="row"><a href="'+locationHref(loc)+'">'+esc(loc.name)+'</a></th>'+pastFields.map(([key])=>'<td>'+snowText(state.pastById.get(loc.id)?.[key])+'</td>').join('')+'</tr>').join('')+'</tbody></table><p class="mini-source snow-list-source">'+pastExplanation()+'</p>';}
- if(detail)detail.innerHTML=pastMetrics(currentRoute.resort.id)+'<p class="mini-source past-source">'+pastExplanation()+'</p>';
+async function localWeather(place) {
+  try {
+    const mountain = LOCATIONS.some((x) => x.id === place.id);
+    const data = await api('/api/forecast' + (mountain ? '' : '?place=' + place.id));
+    const item = data.items?.find((x) => x.id === place.id);
+    if (!item) throw Error('Incomplete weather');
+    return { ...item, fetchedAt: data.fetchedAt };
+  } catch {
+    const qs = new URLSearchParams({
+      latitude: place.lat,
+      longitude: place.lon,
+      elevation: place.elevation,
+      timezone: 'America/New_York',
+      temperature_unit: 'fahrenheit',
+      wind_speed_unit: 'mph',
+      forecast_days: '7',
+      current: 'temperature_2m,weather_code,wind_speed_10m,is_day',
+      daily:
+        'snowfall_sum,temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,rain_sum,wind_speed_10m_max',
+    });
+    const forecast = await api('https://api.open-meteo.com/v1/forecast?' + qs);
+    return { forecast, fetchedAt: new Date().toISOString() };
+  }
 }
-async function loadPastSnow(){
- const saved=storage.get('past-snow-v1',60*60*1000);
- if(saved?.items?.length){state.pastSnow=saved;state.pastById=new Map(saved.items.map(x=>[x.id,x]));state.pastStatus='saved';renderPastSnow();}
- try{
-  let d;try{d=await requestJSON('/api/snow-totals',25000)}catch{d=await loadSnowTotalsData(LOCATIONS);}
-  if(!d?.items?.length||d.items.every(x=>pastFields.every(([key])=>!Number.isFinite(x[key]))))throw Error('No snowfall data');
-  state.pastSnow=d;state.pastById=new Map(d.items.map(x=>[x.id,x]));state.pastStatus='live';storage.set('past-snow-v1',d);
- }catch{if(!state.pastSnow)state.pastStatus='unavailable';}
- renderPastSnow();
- if(currentRoute.kind==='resort')renderResortHistory().catch(()=>{});
-}
-
-function clearMaps(){for(const m of state.maps){try{m.remove()}catch{}}state.maps=[]}
-function createMap(id,coords,zoom){const el=$(id);if(!el)return null;if(!window.L){el.innerHTML='<div class="map-fallback"><strong>Interactive map service unavailable</strong><span>Use the mountain cards or official trail map links. Geographic forecasts are still available.</span></div>';return null}try{const m=L.map(id,{scrollWheelZoom:false,zoomControl:true}).setView(coords,zoom);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',maxZoom:18}).addTo(m);state.maps.push(m);return m}catch(e){return null}}
-function drawForecastMap(){if(!$('snow-map')||!state.byId.size)return;clearMaps();$('snow-map').replaceChildren();const m=createMap('snow-map',[35.82,-82.65],8);if(!m)return;const bounds=[];for(const {loc,dat} of weatherRows()){
- if(state.filter!=='all'&&loc.type!==state.filter)continue;const amount=weatherPeriod(dat),text=amount===null?'—':round(amount)+'″';const html=`<div class="map-marker ${amount>=.1?'snowing':''} ${loc.type==='peak'?'mountain':''}">${esc(loc.name.split(' ')[0])} ${text}</div>`;
- const pin=L.divIcon({html,className:'',iconSize:[120,32],iconAnchor:[60,15]});const marker=L.marker([loc.lat,loc.lon],{icon:pin}).addTo(m);const url=loc.type==='resort'?`/resorts/${loc.slug}/`:`/snowfall/?place=${loc.id}`;marker.bindPopup(`<strong>${esc(loc.name)}</strong><p>${amount===null?'Forecast unavailable':round(amount)+' inches forecast · '+(state.period===1?'first calendar day':state.period+' calendar days')}</p><a href="${url}">Explore location ↗</a>`);bounds.push([loc.lat,loc.lon]);}
- if(bounds.length>1)m.fitBounds(bounds,{padding:[36,55],maxZoom:9});setTimeout(()=>m.invalidateSize(),80);
-}
-async function loadListings(){try{const data=await requestJSON('/api/listings',17000);state.listings=data.listings||{};renderReports();if(currentRoute.kind==='resort')renderResortHistory().catch(()=>{})}catch{state.listings={};renderReports()}}
-async function loadReports(){try{const data=await requestJSON('/api/resorts',16000);state.reports=data.reports||{};renderReports()}catch(e){state.reports={};renderReports()}}
-function reportFor(r){return state.reports?.[r.id]||null}
-function renderReports(){const el=$('resort-reports');if(el){el.innerHTML=RESORTS.map(r=>{const info=reportFor(r);const fresh=info&&info.status;const listing=state.listings?.[r.id];return `<div class="report-card"><div><div class="report-title"><a href="/resorts/${r.slug}/">${esc(r.name)} ↗</a></div><div class="report-detail">${info?`Association report: ${esc(info.updatedLabel)}${info.stale?' · not current':''}`:'No verified association update available'}${listing?' · SkiSoutheast season listing: '+esc(listing.seasonSnow)+'″':''} · <a class="text-link" href="${esc(r.report)}" target="_blank" rel="noopener noreferrer">Official mountain report ↗</a></div></div><div class="report-status ${fresh?'status-'+fresh:''}">${fresh?(fresh==='open'?'● Open':'● Closed'):'Not verified'}</div></div>`}).join('')+`<p class="mini-source">Operating status is used only from recent dated association reports. This is not a live lift-count feed.</p>`}
- if(currentRoute.kind==='resort')renderResortConditions();}
-function renderResortWeather(){const r=currentRoute.resort,d=state.byId.get(r.id);if(!d){if($('resort-week'))$('resort-week').innerHTML='<div class="empty">Forecast unavailable for this resort.</div>';return;}
- const summary=$('resort-forecast-summary');if(summary)summary.innerHTML='<div class="snow-detail-label">Forecast accumulation · calendar days</div><div class="resort-forecast-totals"><span>First 3 days <b>'+snowText(weatherPeriod(d,3))+'</b></span><span>First 7 days <b>'+snowText(weatherPeriod(d,7))+'</b></span></div>'+stormDetails(d.days);
-
- const week=$('resort-week');if(week)week.innerHTML=`<table class="data-table"><thead><tr><th>Day</th><th>Forecast snow</th><th>Low / high</th><th>Rain</th><th>Wind peak</th><th>Precip. chance</th></tr></thead><tbody>${d.days.map(x=>`<tr><td><strong>${formattedDay(x.date)}</strong><br><span class="mini-source">${shortDay(x.date)}</span></td><td><strong style="color:#bbecff">${snowText(x.snow)}</strong></td><td>${whole(x.low)}° / ${whole(x.high)}°F</td><td>${Number.isFinite(x.rainMm)?round(x.rainMm/25.4)+'″':'—'}</td><td>${whole(x.wind)} mph</td><td>${whole(x.prob)}%</td></tr>`).join('')}</tbody></table>`;
- renderResortConditions();
-}
-function renderResortConditions(){const el=$('resort-conditions');if(!el||currentRoute.kind!=='resort')return;const r=currentRoute.resort,report=reportFor(r);let info='No sufficiently recent operating-status report is available. Check the resort directly.';
- if(report?.status){info=`The NC Ski Areas Association lists this resort as <strong class="${report.status==='open'?'status-open':'status-closed'}">${esc(report.status.toUpperCase())}</strong>. Report last updated ${esc(report.updatedLabel)}. ${report.snowmaking?'Snowmaking: '+esc(report.snowmaking)+'.':''}`}
- else if(report?.stale){info=`The association's most recent identified entry is dated ${esc(report.updatedLabel)}, which is too old to treat as today's operating status.`}
- el.innerHTML=`<div class="notice"><span class="notice-icon">◉</span><div>${info}</div></div><div class="report-card"><div><div class="report-title">Trail and lift counts</div><div class="report-detail">Check the official source for current operations, terrain parks and grooming. Counts have not been independently verified by SkiNC.</div></div><a class="btn btn-sm" target="_blank" rel="noopener noreferrer" href="${esc(r.report)}">Check trail status ↗</a></div><div class="report-card"><div><div class="report-title">Natural snow versus snowmaking</div><div class="report-detail">Forecast values shown elsewhere are natural snowfall estimates. Artificial snowmaking must not be added to that total.</div></div><a class="text-link" href="/methodology/">Methods ↗</a></div>`;
-}
-
-function difficultyColor(d){return ({novice:'#67c8a4',easy:'#67c8a4',intermediate:'#72bde6',advanced:'#202d3e',expert:'#d7b1d0',freeride:'#dfc6a7'}[d]||'#b0c5d0')}
-async function loadTrails(){if(currentRoute.kind!=='resort')return;const r=currentRoute.resort;const el=$('resort-trail-map');if(!el)return;
- let data;try{data=storage.get('trails-'+r.id,24*3600000)||await requestJSON('/api/trails?resort='+r.id,26000);storage.set('trails-'+r.id,data)}catch(e){data={features:[]}}
- const features=(data.features||[]).filter(f=>Array.isArray(f.coords)&&f.coords.length>=2);
- const map=createMap('resort-trail-map',[r.lat,r.lon],14);
- if(map&&features.length){const bounds=[];for(const f of features){const points=f.coords;const color=f.kind==='lift'?'#e6c282':difficultyColor(f.difficulty);const p=L.polyline(points,{color:'#071c2f',weight:f.kind==='lift'?5:9,opacity:.75}).addTo(map);const l=L.polyline(points,{color,weight:f.kind==='lift'?3.4:5.8,opacity:.95,dashArray:f.kind==='lift'?'5 8':null}).addTo(map);if(f.name){l.bindTooltip(esc(f.name),{className:'trail-tooltip',permanent:true,direction:'center',opacity:.82})}bounds.push(...points);}
- map.fitBounds(bounds,{padding:[35,35],maxZoom:15});}
- else if(map){L.marker([r.lat,r.lon]).addTo(map).bindPopup(esc(r.name));}
- const list=$('trail-inventory');if(list){const trails=features.filter(f=>f.kind==='run'),lifts=features.filter(f=>f.kind==='lift');list.innerHTML=`<div class="eyebrow">COMMUNITY MAPPING COVERAGE</div><h3 style="font:700 21px var(--display);margin:10px 0">${trails.length} mapped piste segments · ${lifts.length} lift lines</h3>${features.length?`<p class="mini-source">These are OpenStreetMap way segments, not a guaranteed count of distinct named ski runs or operating lifts.</p><div class="trail-list">${trails.filter(f=>f.name).sort((a,b)=>a.name.localeCompare(b.name)).map(f=>`<span class="trail-name"><i class="trail-bullet" style="background:${difficultyColor(f.difficulty)}"></i>${esc(f.name)}</span>`).join('')}</div>`:`<div class="notice notice-warning"><div><strong>Trail geometry couldn't be verified.</strong> This interactive map is centered on the resort, but no reliable route segments were retrieved. Use the <a href="${esc(r.map)}" class="text-link" target="_blank" rel="noopener noreferrer">official trail map ↗</a> rather than relying on made-up trails.</div></div>`}`;}
-}
-function monthsMap(months){return new Map((months||[]).map(x=>[x.month,x]))}
-function periodsFor(year,mode){if(mode==='calendar')return Array.from({length:12},(_,i)=>`${year}-${String(i+1).padStart(2,'0')}`);return [10,11,12].map(n=>`${year-1}-${n}`).concat([1,2,3,4].map(n=>`${year}-${String(n).padStart(2,'0')}`))}
-const monthName=key=>new Date(key+'-15T12:00:00').toLocaleDateString('en-US',{month:'short',timeZone:'America/New_York'});
-function getPeriodValues(year,mode,model,observed){const keys=periodsFor(year,mode);const modeled=keys.map(k=>model.get(k)||null);const measured=keys.map(k=>observed.get(k)||null);return {keys,modeled,measured};}
-function stationSelected(){return state.historyStation==='none'?null:state.historyStation==='auto'?(getLocation(state.historyPlace)?.station||null):state.historyStation;}
-async function loadStation(id){if(!id)return null;if(state.observations[id])return state.observations[id];let d=storage.get('obs-'+id,12*3600000);if(!d){try{d=await requestJSON('/api/observations?station='+id,22000);storage.set('obs-'+id,d)}catch{d={station:getStation(id),error:'NOAA data unavailable',months:[]}}}state.observations[id]=d;return d}
-async function loadHistory(place){const target=getLocation(place);if(!target)return;state.historyPlace=target.id;state.history=null;renderHistory();let d=storage.get('history-'+target.id,24*3600000);
- if(!d){try{d=await requestJSON('/api/history?place='+target.id,28000);storage.set('history-'+target.id,d)}catch{d={error:'Historical archive is currently unavailable',months:[],place:target.id}}}
- if(state.historyPlace!==target.id)return;
- state.history=d;await loadStation(stationSelected());if(state.historyPlace===target.id)renderHistory();
-}
-function updateHistoryControls(){if($('history-place'))$('history-place').value=state.historyPlace;if($('history-year'))$('history-year').value=String(state.historyYear);if($('history-station'))$('history-station').value=state.historyStation;
- $('history-mode')?.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.historyMode)));
-}
-function bindHistory(){const qp=new URLSearchParams(location.search);const place=qp.get('place');if(getLocation(place))state.historyPlace=place;
- updateHistoryControls();$('history-place')?.addEventListener('change',e=>{state.historyPlace=e.target.value;state.historyStation='auto';history.replaceState(null,'','/snowfall/?place='+encodeURIComponent(state.historyPlace));updateHistoryControls();loadHistory(state.historyPlace)});
- $('history-year')?.addEventListener('change',e=>{state.historyYear=+e.target.value;renderHistory()});
- $('history-station')?.addEventListener('change',async e=>{state.historyStation=e.target.value;renderHistory();await loadStation(stationSelected());renderHistory()});
- $('history-mode')?.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{state.historyMode=b.dataset.mode;updateHistoryControls();renderHistory()}));
- loadHistory(state.historyPlace);
-}
-function renderHistory(){if(currentRoute.kind!=='snowfall')return;updateHistoryControls();const d=state.history;if(!d){$('history-chart').innerHTML='<div class="empty">Loading Open-Meteo historical archive and NOAA measurements…</div>';return}
- const site=getLocation(state.historyPlace),sid=stationSelected(),station=sid?getStation(sid):null,obs=sid?state.observations[sid]:null,model=monthsMap(d.months),measured=monthsMap(obs?.months),year=state.historyYear,mode=state.historyMode,{keys,modeled,measured:measures}=getPeriodValues(year,mode,model,measured);
- const title=mode==='winter'?`Winter ${year-1}–${String(year).slice(2)}`:`Calendar year ${year}`;
- $('history-title').textContent=title+' · monthly snowfall';$('history-intro').textContent='Blue = historical modeled snowfall. Green = independent NOAA station reading, when a complete month is available.';
- $('history-source').textContent=`Selected forecast point: ${site.name} (${Math.round(site.elevation*3.28084)} ft). Historical source: Open-Meteo reanalysis, through ${d.availableThrough||'unavailable'}. ${station?'Observed station: '+station.name+'.':'No station assigned to this location.'}`;
- const max=Math.max(1,...modeled.map(m=>m?.totalIn||0),...measures.map(m=>m?.snowfallIn||0));
- const rows=keys.map((key,i)=>{const m=modeled[i],o=measures[i];const modelValue=m&&m.available===m.days?m.totalIn:null;const obsValue=o?.complete?o.snowfallIn:null;
-  return `<div class="history-row"><div class="history-label">${monthName(key)}<div class="mini-source">${key.slice(0,4)}</div></div><div><div class="history-track" title="Historical model: ${modelValue===null?'unavailable':round(modelValue)+' inches'}"><div class="history-fill" style="width:${modelValue===null?0:modelValue/max*100}%"></div></div>${station?`<div class="history-track" style="margin-top:4px" title="NOAA station ${obsValue===null?'incomplete or unavailable':round(obsValue)+' inches'}"><div class="history-fill measured" style="width:${obsValue===null?0:obsValue/max*100}%"></div></div>`:''}</div><div class="history-value">${modelValue===null?'—':round(modelValue)+'″'}${station?`<div style="color:#9ce0c8;font-size:11px;margin-top:3px">${obsValue===null?'—':round(obsValue)+'″'}</div>`:''}</div></div>`;
- }).join('');
- const modelFull=modeled.every(m=>m&&m.available===m.days);const totalModel=modelFull?sum(modeled.map(m=>m.totalIn)):null;
- const obsFull=station&&measures.every(m=>m?.complete),totalObs=obsFull?sum(measures.map(m=>m.snowfallIn)):null;
- $('history-chart').innerHTML=`<div class="comparison-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:15px"><div class="panel comparison-card"><div class="stat-label">HISTORICAL MODEL ${mode==='winter'?'WINTER':'YEAR'} TOTAL</div><div class="num">${totalModel===null?'Incomplete':round(totalModel)+'″'}</div><p>Open-Meteo reanalysis at ${esc(site.name)}, ${Math.round(site.elevation*3.28084)} ft</p></div><div class="panel comparison-card"><div class="stat-label">INDEPENDENT STATION TOTAL</div><div class="num">${totalObs!==null?round(totalObs)+'″':'Unavailable / incomplete'}</div><p>${station?esc(station.name)+' · '+Math.round(station.elevation*3.28084)+' ft':'No nearby station configured'}. Complete daily records required.</p></div></div>${rows}<div class="history-legend"><span><i class="swatch"></i>Historical model</span>${station?'<span><i class="swatch measured"></i>NOAA station observed</span>':''}<span>— = missing / incomplete</span></div>`;
- const years=Array.from({length:Math.min(10,yearNow-2016+1)},(_,i)=>yearNow-i).filter(y=>y>=2017||mode==='calendar');const annual=years.map(y=>{const p=periodsFor(y,mode),mr=p.map(k=>model.get(k));const complete=mr.every(x=>x&&x.available===x.days);return {year:y,total:complete?sum(mr.map(x=>x.totalIn)):null}});const maxAnnual=Math.max(1,...annual.map(x=>x.total||0));
- $('year-comparison').innerHTML=annual.map(x=>`<div class="history-row"><div class="history-label">${x.year}</div><div class="history-track"><div class="history-fill" style="width:${x.total===null?0:x.total/maxAnnual*100}%"></div></div><div class="history-value">${x.total===null?'—':round(x.total)+'″'}</div></div>`).join('')+`<div class="mini-source" style="margin-top:15px">${mode==='winter'?'Winter seasons are October through April, labeled by ending year.':'Calendar years are January through December.'} Incomplete periods are excluded from totals; the current year will normally be incomplete. Model-derived values are not measurements.</div>`;
- $('station-details').innerHTML=station?`<h3 style="font:700 20px var(--display);margin:0 0 12px">${esc(station.name)}</h3><span class="tag tag-measured">OBSERVED · NOAA GHCN-DAILY</span><p style="font-size:13px;color:#b3cbdd;line-height:1.8">Station elevation: ${Math.round(station.elevation*3.28084).toLocaleString()} ft. ${esc(station.name)} is a particular monitoring site, not a sensor installed on ${esc(site.name)}. Snowfall can be dramatically different on adjacent slopes and at different elevations. Only complete monthly records are plotted as comparable totals.</p>${obs?.error?`<p class="notice notice-warning">${esc(obs.error)}</p>`:''}<a class="btn btn-sm" href="${esc(station.url)}" target="_blank" rel="noopener noreferrer">View NOAA station metadata ↗</a>`:`<h3 style="font:700 20px var(--display)">No matched independent station yet</h3><p style="font-size:13px;color:#b3cbdd">We won't pair a distant instrument with this location and call its reading local snowfall. You can select Beech Mountain or Mount Mitchell manually to explore those genuine measured records, but that comparison is geographical context only.</p>`;
-}
-async function renderResortHistory(){if(currentRoute.kind!=='resort')return;const r=currentRoute.resort,el=$('resort-snow-history');if(!el)return;
- const stationData=r.station?await loadStation(r.station):null;
- const past=state.pastSnow;
- const now=new Date(past?.asOf||Date.now()),parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit'}).formatToParts(now);
- const y=+parts.find(p=>p.type==='year').value,m=+parts.find(p=>p.type==='month').value,sy=m>=10?y:y-1;
- const current=y+'-'+String(m).padStart(2,'0'),keys=[10,11,12].map(n=>sy+'-'+n).concat([1,2,3,4].map(n=>(sy+1)+'-0'+n)).filter(k=>k<current);
- const obs=new Map((stationData?.months||[]).map(x=>[x.month,x])),complete=keys.length>0&&keys.every(k=>obs.get(k)?.complete);
- const observed=complete?sum(keys.map(k=>obs.get(k).snowfallIn)):null,listing=state.listings?.[r.id];
- const cards=[['PUBLISHED SEASON SNOW',listing?listing.seasonSnow+(listing.trace?'':'″'):'Not verified',listing?'Listed by SkiSoutheast, a third-party aggregator; not independently verified. Check the resort for official figures.':'No verified resort-issued season total available. Check the resort directly.','unverified'],['NOAA COMPLETED MONTHS',observed===null?'Incomplete / n/a':snowText(observed),r.station?esc(getStation(r.station).name)+'. Measured at the station, not the resort. '+(complete?'Complete months through '+keys[keys.length-1]+'.':'Missing or incomplete season months; no total shown.'):'No representative nearby station configured.','measured']];
- el.innerHTML=cards.map(([label,num,foot,kind])=>'<div class="panel comparison-card"><div class="stat-label">'+label+'</div><div class="num">'+esc(num)+'</div><span class="tag tag-'+kind+'">'+(kind==='model'?'MODEL ESTIMATE':kind==='measured'?'STATION DATA':'UNVERIFIED')+'</span><p>'+foot+'</p></div>').join('');
-}
-
-function run(){shell(viewTemplate());setPeriodButtons();filterButtons();if(currentRoute.kind==='snowfall'){statusMessage('Snow archive','');bindHistory();return}if(currentRoute.kind==='methodology'||currentRoute.kind==='not-found'||currentRoute.kind==='trail-maps'){statusMessage('About SkiNC','');return}if(currentRoute.kind==='resort'){loadTrails();renderResortHistory().catch(()=>{if($('resort-snow-history'))$('resort-snow-history').innerHTML='<div class="empty">Historical snow sources are temporarily unavailable.</div>'})}
- loadPastSnow();loadForecast();if(currentRoute.kind==='home'||currentRoute.kind==='resort'){loadReports();loadListings()}}
-run();
+if (route === '/' || route === '/snow-dashboard' || detail) forecastPage();
+else if (route === '/mountains') resortList();
+else if (route === '/trail-maps') trailPage();
+else if (route === '/snowfall') {
+  const { archive } = await import('./archive.js');
+  archive();
+} else if (route === '/methodology') {
+  const { methodology } = await import('./methodology.js');
+  methodology();
+} else shell(banner('Page not found', '<a href="/">Back to the forecast →</a>'));
+const anchor =
+  {
+    '#location-detail': 'weather',
+    '#past-snow': 'weather',
+    '#mountain-forecast': 'snow-map',
+    '#mountain-map': 'snow-map',
+  }[location.hash] || location.hash.slice(1);
+if (anchor) requestAnimationFrame(() => $(anchor)?.scrollIntoView());
