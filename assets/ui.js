@@ -23,9 +23,9 @@ export const stamp = (t) =>
   });
 export const query = new URLSearchParams(location.search);
 export const route = location.pathname.replace(/\/index\.html$/, '/').replace(/\/+$/, '') || '/';
-export async function api(url) {
+export async function api(url, timeout = 26000) {
   const c = new AbortController(),
-    timer = setTimeout(() => c.abort(), 26000);
+    timer = setTimeout(() => c.abort(), timeout);
   try {
     const r = await fetch(url, { signal: c.signal });
     if (!r.ok) throw Error('Data unavailable');

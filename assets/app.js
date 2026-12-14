@@ -1,4 +1,6 @@
-import { getResort, LOCATIONS } from './data.js';
+import { getResort } from './data.js';
+import { selectedWeather } from './point-data.js';
+import { loadSnowTotalsData, seasonWindow } from './snow-totals.js';
 import { snowPlace } from './snow-places.js';
 import {
   $,
@@ -48,12 +50,40 @@ const state = {
   season: null,
   errors: new Set(),
   loading: false,
+  savedPoint: false,
+  savedSeason: false,
 };
+function readSaved(kind, maxAge) {
+  try {
+    const record = JSON.parse(localStorage.getItem('skiNC:weather-v1:' + p.id + ':' + kind));
+    const age = Date.now() - record.savedAt;
+    return age >= 0 && age <= maxAge ? record.data : null;
+  } catch { return null; }
+}
+function saveData(kind, data) {
+  try { localStorage.setItem('skiNC:weather-v1:' + p.id + ':' + kind, JSON.stringify({savedAt: Date.now(), data})); } catch {}
+}
+function usePoint(data, saved = false) {
+  state.forecast = data.forecast;
+  state.weatherTime = data.fetchedAt;
+  state.grid = data.grid;
+  state.point = data.grid?.items?.find(x => x.id === p.id);
+  state.savedPoint = saved;
+}
+function restoreSaved() {
+  const point = readSaved('point', 6 * 3600000);
+  const age = Date.now() - Date.parse(point?.fetchedAt);
+  if (point?.forecast?.daily?.time?.includes(today()) && age >= 0 && age <= 6 * 3600000) usePoint(point, true);
+  const season = readSaved('season', 24 * 3600000);
+  if (Number.isFinite(season?.inches) && season.seasonLabel === seasonWindow().label) {
+    state.season = season; state.savedSeason = true;
+  }
+}
 function hero() {
   return `<section class="vista"><div class="flakes" aria-hidden="true"></div><div class="wrap hero">
  <div class="spotline">${icon('pin', 16)} North Carolina <i></i> ${feet(p)} elevation</div>
  <div class="titleline"><h1><button data-find title="Switch location" aria-label="${p.name}, switch location">${p.name} ${icon('down', 30)}</button></h1>${star(p)}</div>
- <div id="current" aria-live="polite"></div>
+ <div id="current" aria-live="polite"></div><div id="hero-data-status" class="when" role="status"></div>
  <div class="hero-base"><div class="totals" id="totals"></div>
  <div class="quick">${p.slug ? `<a class="ghost" href="/trail-maps/?place=${p.id}">${icon('map')} Trail map</a> <a class="white" href="${detail ? '#conditions' : resortUrl(p)}">${detail ? 'Conditions' : 'Resort details'} ${icon('arrow')}</a>` : `<a class="white" href="/snowfall/?place=${p.id}">Snow history ${icon('arrow')}</a>`}</div></div></div></section>`;
 }
@@ -63,6 +93,10 @@ function summary() {
   $('current').innerHTML = weather
     ? `${sky(c.weather_code, c.is_day === 0)}<span class="temperature">${num(c.temperature_2m)}°<small>F</small></span><span class="conditions">${condition(c.weather_code)}</span><span class="wind">${icon('wind', 22)} ${num(c.wind_speed_10m, ' mph')}</span>`
     : `<span class="weather-state">${state.errors.has('weather') ? 'Current weather unavailable' : 'Checking the weather…'}</span>`;
+  const saved = [];
+  if (state.savedPoint && state.weatherTime) saved.push('Saved weather and snow · ' + stamp(Date.parse(state.weatherTime) / 1000));
+  if (state.savedSeason && state.season?.asOf) saved.push('Saved season · through ' + stamp(Date.parse(state.season.asOf) / 1000));
+  $('hero-data-status').textContent = saved.join(' · ');
   const grid = state.point;
   const totals = [
     ['Last 24h', grid?.past?.h24],
@@ -147,7 +181,7 @@ function outlook() {
     ? `<i></i> Updated ${date(updated * 1000, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short', ...(date(updated * 1000, { day: 'numeric' }) !== today().slice(-2).replace(/^0/, '') ? { month: 'short', day: 'numeric' } : {}) })}`
     : '';
   $('load-state').innerHTML = s.errors.size
-    ? `<div class="notice">${[...s.errors].join(', ')} unavailable. ${s.forecast || s.grid ? 'Check the update time for saved values.' : ''} <button data-retry>Retry</button></div>`
+    ? `<div class="notice">${[...s.errors].join(', ')} could not be refreshed. ${s.savedPoint || s.savedSeason ? 'Showing clearly dated saved data where available. ' : ''}<button data-retry>Retry</button></div>`
     : '';
   for (const b of $('view').children) b.setAttribute('aria-pressed', String(b.dataset.value === s.view));
   const left = $('outlook').querySelector('.chart-scroll')?.scrollLeft || 0;
@@ -170,12 +204,46 @@ function forecastPage() {
  <div class="below"><span>Natural snow estimates · Daily totals use calendar days. Rolling totals <span id="cutoff">use the last full hour</span>.</span><a href="/methodology/">Data sources ${icon('out', 13)}</a></div>
  ${detail ? resortConditions(p) + trailSection(p) : explorer()}
  </div>`);
+  restoreSaved();
   summary();
   outlook();
-  const map = detail ? null : initExplorer(p);
+  let map = null;
+  if (!detail) {
+    try { map = initExplorer(p); } catch {
+      if ($('map-note')) $('map-note').textContent = 'Map unavailable. Selected weather loads independently.';
+    }
+  }
+  let mapVisible = false, mapLoading = false, mapData = null;
+  function showMap(data) {
+    try { map?.setData(data); } catch {}
+  }
+  if (state.grid) showMap(state.grid);
+  async function loadMap() {
+    if (!map || !mapVisible || mapLoading || (mapData && Date.now() - Date.parse(mapData.fetchedAt) < 600000)) return;
+    mapLoading = true;
+    try {
+      const data = await api('/api/snow-grid');
+      if (!Number.isFinite(data.asOf) || !data.items?.length) throw Error('Incomplete map');
+      mapData = data;
+      showMap(data);
+      snowMode(Math.max(0, ...data.items.map(row => row.future?.h72 || 0), state.point?.future?.h72 || 0));
+    } catch {
+      showMap(mapData || state.grid || null);
+      if ($('map-note')) $('map-note').textContent += ' · Statewide refresh unavailable';
+    } finally { mapLoading = false; }
+  }
+  if (map && 'IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      mapVisible = true;
+      observer.disconnect();
+      if (!state.loading) loadMap();
+    }, { rootMargin: '200px' });
+    observer.observe($('snow-map'));
+  } else if (map) mapVisible = true;
   if (detail) {
-    showConditions(p);
-    showTrails(p);
+    try { showConditions(p); } catch {}
+    try { showTrails(p); } catch {}
   }
   $('weather').onclick = (e) => {
     const b = e.target.closest('button');
@@ -203,45 +271,54 @@ function forecastPage() {
     if (state.loading) return;
     state.loading = true;
     if ($('refresh')) $('refresh').disabled = true;
-    const part = async (label, load) => {
+    try {
       try {
-        await load();
-        state.errors.delete(label);
+        const data = await selectedWeather(p, api, today());
+        usePoint(data);
+        const todayIndex = state.forecast?.daily?.time?.indexOf(today()) ?? -1;
+        if (Number.isFinite(state.forecast?.current?.temperature_2m) && todayIndex >= 0 &&
+            Number.isFinite(state.forecast.daily.temperature_2m_max?.[todayIndex])) state.errors.delete('weather');
+        else state.errors.add('weather');
+        if (Number.isFinite(state.point?.future?.h72) && Number.isFinite(state.point?.past?.h24)) state.errors.delete('snow totals');
+        else state.errors.add('snow totals');
+        if (!data.partial) saveData('point', data);
       } catch {
-        state.errors.add(label);
+        state.errors.add('weather'); state.errors.add('snow totals');
+        if (state.grid || state.forecast) state.savedPoint = true;
       }
-      summary();
-      outlook();
-    };
-    await Promise.all([
-      part('weather', async () => {
-        const data = await localWeather(p);
-        if (!data.forecast?.daily?.time?.includes(today())) throw Error('Weather unavailable');
-        state.forecast = data.forecast;
-        state.weatherTime = data.fetchedAt;
-        if (!Number.isFinite(data.forecast?.current?.temperature_2m))
-          throw Error('Missing current conditions');
-      }),
-      part('snow totals', async () => {
-        const grid = await api('/api/snow-grid');
-        if (!Number.isFinite(grid.asOf) || !grid.items?.length) throw Error('Incomplete data');
-        state.grid = grid;
-        state.point = grid.items.find((row) => row.id === p.id);
-        $('cutoff').textContent = 'use ' + stamp(grid.asOf);
-        map?.setData(grid);
-        snowMode(Math.max(0, ...grid.items.map((row) => row.future?.h72 || 0)));
-        if (!state.point || !Number.isFinite(state.point.future?.h72)) throw Error('Missing location');
-      }),
-      part('season total', async () => {
-        const data = await api('/api/snow-archive?kind=season&place=' + p.id);
-        if (!Number.isFinite(data.inches)) throw Error('Incomplete season');
+      if (state.grid) {
+        $('cutoff').textContent = 'use ' + stamp(state.grid.asOf);
+        if (!mapData) showMap(state.grid);
+        snowMode(Math.max(0, state.point?.future?.h72 || 0, ...(mapData?.items || []).map(row => row.future?.h72 || 0)));
+      }
+      summary(); outlook();
+      // The statewide request never gates the selected location.
+      void loadMap();
+      try {
+        let data;
+        try {
+          data = await api('/api/snow-archive?kind=season&place=' + encodeURIComponent(p.id), 16000);
+          if (!Number.isFinite(data.inches)) throw Error('Incomplete season');
+        } catch {
+          const direct = await loadSnowTotalsData([p]);
+          data = { kind: 'season', source: direct.source, asOf: direct.seasonThrough,
+            seasonLabel: direct.seasonLabel, inches: direct.items[0]?.season };
+          if (!Number.isFinite(data.inches)) throw Error('Incomplete season');
+        }
         state.season = data;
-      }),
-    ]);
-    state.loading = false;
-    if ($('refresh')) $('refresh').disabled = false;
-    if (!state.grid) map?.setData(null);
-    outlook();
+        state.savedSeason = false;
+        saveData('season', data);
+        state.errors.delete('season total');
+      } catch {
+        state.errors.add('season total');
+        if (state.season) state.savedSeason = true;
+      }
+    } finally {
+      state.loading = false;
+      if ($('refresh')) $('refresh').disabled = false;
+      if (!state.grid && !mapData && !mapLoading) showMap(null);
+      summary(); outlook();
+    }
   }
   refresh();
   setInterval(() => {
@@ -251,30 +328,7 @@ function forecastPage() {
     if (!document.hidden && Date.now() / 1000 - (state.grid?.asOf || 0) > 3600) refresh();
   });
 }
-async function localWeather(place) {
-  try {
-    const mountain = LOCATIONS.some((x) => x.id === place.id);
-    const data = await api('/api/forecast' + (mountain ? '' : '?place=' + place.id));
-    const item = data.items?.find((x) => x.id === place.id);
-    if (!item) throw Error('Incomplete weather');
-    return { ...item, fetchedAt: data.fetchedAt };
-  } catch {
-    const qs = new URLSearchParams({
-      latitude: place.lat,
-      longitude: place.lon,
-      elevation: place.elevation,
-      timezone: 'America/New_York',
-      temperature_unit: 'fahrenheit',
-      wind_speed_unit: 'mph',
-      forecast_days: '7',
-      current: 'temperature_2m,weather_code,wind_speed_10m,is_day',
-      daily:
-        'snowfall_sum,temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,rain_sum,wind_speed_10m_max',
-    });
-    const forecast = await api('https://api.open-meteo.com/v1/forecast?' + qs);
-    return { forecast, fetchedAt: new Date().toISOString() };
-  }
-}
+
 if (route === '/' || route === '/snow-dashboard' || detail) forecastPage();
 else if (route === '/mountains') resortList();
 else if (route === '/trail-maps') trailPage();
