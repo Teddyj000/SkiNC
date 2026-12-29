@@ -73,6 +73,7 @@ const logo = `<a class="brand" aria-label="SkiNC home" href="/"><svg viewBox="0 
 const nav = [
   ['/', 'Forecast'],
   ['/#snow-map', 'Snow map'],
+  ['/models/', 'Models'],
   ['/mountains/', 'Resorts'],
   ['/trail-maps/', 'Trail maps'],
   ['/snowfall/', 'History'],

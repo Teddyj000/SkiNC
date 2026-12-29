@@ -330,6 +330,14 @@ function forecastPage() {
 }
 
 if (route === '/' || route === '/snow-dashboard' || detail) forecastPage();
+else if (route === '/models') {
+  const style = document.createElement('link');
+  style.rel = 'stylesheet';
+  style.href = '/assets/models.css';
+  document.head.append(style);
+  document.title = 'SkiNC Models · North Carolina forecast maps';
+  await import('./models.js');
+}
 else if (route === '/mountains') resortList();
 else if (route === '/trail-maps') trailPage();
 else if (route === '/snowfall') {
