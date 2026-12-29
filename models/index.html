@@ -8,7 +8,14 @@
 <link rel="icon" href="/assets/favicon.svg">
 <link rel="stylesheet" href="/assets/styles.css">
 <link rel="stylesheet" href="/assets/models.css">
-<script type="module" src="/assets/models.js"></script>
+<script type="module">
+  import('/assets/models.js?v=1.1').catch(error => {
+    const app = document.getElementById('app');
+    app.innerHTML = '<main class="wrap lab"><h1>Forecast models</h1><p>The map could not start.</p><details><summary>Details</summary><p></p></details><button>Retry</button> · <a href="/">Local forecast</a></main>';
+    app.querySelector('details p').textContent = error.message;
+    app.querySelector('button').onclick = () => location.reload();
+  });
+</script>
 </head>
 <body><div id="app"><main class="wrap">Loading SkiNC Models…</main></div></body>
 </html>
